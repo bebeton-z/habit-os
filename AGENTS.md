@@ -160,3 +160,8 @@ Before concluding ANY milestone (`M1`–`M14`), the agent MUST complete these do
    - Current IndexedDB schema version and store changes.
    - Known limitations or manual verification steps required on Android.
 4. **Session Continuity:** Every doc update must be written so a fresh OpenCode session with zero chat history can immediately pick up the next milestone without re-reading the entire codebase.
+
+---
+## 13. Git & Token Conservation Policy
+- **Never run `git commit`, `git push`, `git pull`, or branch commands.** The user manages all Git operations manually from their own terminal to conserve agent quota.
+- After completing a milestone and updating the docs (`ROADMAP.md`, `DECISIONS.md`, `CHANGELOG.md`), simply provide a suggested commit message at the end of your summary so the user can commit and push themselves.
