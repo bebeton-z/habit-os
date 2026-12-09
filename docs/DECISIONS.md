@@ -72,4 +72,27 @@ Append-only log of every technical decision made while building. Format: date | 
 
 ---
 
-*Next: M4 — Body screen.*
+*Next: M4 — Body screen, exercise catalog & routines.*
+
+---
+
+## 2026-12-09 — M4: Architecture & UX spec lock (docs only, no code)
+
+| Decision | Value | Reason |
+|---|---|---|
+| **Exercise catalog** | Bundled static module `src/lib/data/exercises.ts`, ~100 exercises, ~10 KB, categories `Home` / `Gym` / `Stretches` | Zero fetch, fully offline, instant search. A source-code dataset (not IndexedDB) keeps boot fast; custom exercises are persisted separately so the bundle stays read-only. No dependency added. |
+| **Catalog picker** | Category pills + instant client-side search over name/muscle/equipment, `+ Create custom exercise` always last | Matches the no-keyboard, tap-first rule; instant filtering avoids any async state and layout shift. |
+| **Supersets** | `RoutineBlock { blockId, kind: 'single' \| 'superset', items: ExerciseItem[] }`; superset requires 2+ items, each with `sets`, `reps` **or** `durationSec`, `restSec`, optional `weightKg` | One reusable block type covers normal exercises and supersets; grouping as a block (not a flag on items) makes rendering, checking off, and persistence simple. |
+| **Routine schedule model** | `weeklyPlan` with exactly 7 weekday templates (`mon`–`sun`); no recurring rules, no calendar math | Zero date math means zero date bugs. Weekday lookup is a fixed 7-key map; everything else is a plain daily log. |
+| **Lazy daily clone** | On first open of a date, deep-clone `weeklyPlan[weekday]` into `dailyLogs[date].body.routine` (with `checked` maps), then never re-read the plan | Guarantees today's edits cannot mutate the template and template edits cannot rewrite history. Also keeps past snapshots trustworthy. |
+| **Edit scope** | Today + future uninitialized days editable; past days read-only for exercises; `body.note` editable on every date | Past performance must be immutable for honest trends, while notes remain a journal that can be written late. |
+| **Stretch sub-groups** | Optional `Morning` / `Post-workout` / `Night` lists inside the Stretches block | Supports multi-session stretching without one ambiguous mega-list; each session checks off independently. |
+| **Contextual check-in card** | One card at the top of Body, chosen by device clock: Morning (sleep + wake state), Afternoon (Energy & Focus), Night (Stress + decimal weight in `kg` with last weight as reference); collapses once answered; `All Biometrics` expands every field | Removes the "wall of sliders", keeps the current-context action in the thumb zone, and still allows full manual entry. Weight becomes a direct decimal input instead of a stepper. |
+| **Progress visuals** | 90-day GitHub-style heatmap (tap → read-only snapshot + editable note) + inline SVG 7-day moving-average weight curve; **no** anatomical silhouette | Heatmap communicates consistency at a glance; moving average filters water noise. Silhouette dropped: low value, high SVG/weight cost, hard to keep accurate. |
+| **Today linkage** | Streak pill next to the progress ring; linked `Workout` / `Stretches` cards navigate to Body and auto-complete from block check-off | Surfaces routines without duplicating the logging UI; completion is derived from real items, never a manual toggle that could lie. |
+| **Goals** | Per-habit `goalTag` removed (M3 filter retired). Two global freeform goals, Physique + General, appended to dated `goalHistory` | Goals are phase-level, not per-habit; append-only history preserves context over time. AI reads goals only on explicit user request, so casual chats stay unbiased. |
+| **Schema** | IndexedDB **v3**: `settings` keys `weeklyPlan`, `goalHistory`, `customExercises`; `dailyLogs.body` gains `routine` + `note`; habit `goalTag` ignored/purged | Uses existing stores where possible (no new object stores needed) but still a versioned migration, so the upgrade is explicit and reversible in code. |
+| **Copy & deps** | All new UI strings strictly English; no new dependencies | Follows AGENTS.md; catalog is hand-written TS, charts stay hand-written SVG. |
+| **Scope** | Documentation only in this step; implementation starts at M4 | User requested the spec be locked before coding. |
+
+---

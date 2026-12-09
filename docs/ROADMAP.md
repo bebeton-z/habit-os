@@ -39,22 +39,51 @@ The app must be genuinely useful after Phase A, and protected after Phase B.
 **Done when:** all three types work offline, state persists across reloads and across midnight.
 
 ### M3 — Habit Manager
-- [x] `+` modal to create/edit a habit: name, type, target, slot, freeform `goalTag` (no keyboard-heavy flow beyond name/tag).
+- [x] `+` modal to create/edit a habit: name, type, target, slot (no keyboard-heavy flow beyond name).
 - [x] Archive / unarchive (`active: false`); archived habits disappear from Today but history is preserved.
-- [x] Active `goalTag` selector in Settings filters which habits show on Today (confirm exact behavior with the user first).
+- [x] Active `goalTag` selector in Settings filters which habits show on Today.
 
 *M3 note: the manager form and archive/restore shipped inside M2 (user scope). M3 added only the `goalTag` filter: Settings pills (default `All`, options derived from every stored tag) and a Today filter that shows only matching active habits with a subtle indicator and a one-tap "Show all". The progress ring scores the filtered subset; the 100% chord still requires the full day.*
 
+*Superseded in M4 (user decision): per-habit `goalTag` filtering is retired. Goals become two global freeform fields ("Physique Goal", "General Goal") stored in a dated `goalHistory`; Today always shows all active habits again.*
+
 **Done when:** a user can build their whole habit set from the UI with zero code changes.
 
-### M4 — Body screen
-- [ ] Three 1–10 touch sliders: Energy, Focus, Stress.
-- [ ] Sleep: quick-pick hours (`6h`, `7h`, `7.5h`, `8h`) + `±0.5h` stepper; wake feel: Heavy / Normal / Refreshed.
-- [ ] Weight: `-0.1` / `+0.1` stepper initialized from last logged weight (no keyboard).
-- [ ] Inline SVG 7-day moving-average weight curve.
-- [ ] All values stored in `dailyLogs.body`, every field optional.
+### M4 — Body screen, exercise catalog & routines
+**Data model (schema v3 migration required)**
+- [ ] Remove per-habit `goalTag` from the model and drop the M3 filter; Today shows all active habits.
+- [ ] Add `goalHistory` (append-only dated `{ goalId, kind: 'physique' | 'general', text, effectiveFrom, createdAt }`) in settings.
+- [ ] Add 7-day `weeklyPlan` templates (`mon`–`sun`), each with `workout` blocks and `stretches` sub-groups (`Morning`, `Post-workout`, `Night`).
+- [ ] Extend `dailyLogs[date].body` with `routine` (lazy clone + `checked` maps) and `note?`; weight stored in `kg` (decimal allowed).
+- [ ] Existing data migrates safely: no data loss, existing habits/logs keep working.
 
-**Done when:** a full day of body data can be logged one-handed in under 20 seconds and the trend curve renders correctly with sparse data.
+**Exercise catalog (`src/lib/data/exercises.ts`)**
+- [ ] Bundle ~100 essential exercises (~10 KB) in three categories: `Home`, `Gym`, `Stretches`.
+- [ ] Category pills + instant search (name/muscle/equipment); zero-fetch, fully offline.
+- [ ] `+ Create custom exercise` as the last picker row, persisted to IndexedDB.
+- [ ] Prominent `Create a superset` action grouping 2+ exercises with `sets`, `reps` or `durationSec`, `restSec`, optional `weightKg`.
+
+**Routine architecture (no date math)**
+- [ ] Top-right `Week (Mon–Sun)` drawer on Body edits the 7 templates anytime.
+- [ ] `dailyLogs[date].body.routine` is cloned once from `weeklyPlan[weekday]` on first open, then stays independent.
+- [ ] Editing today modifies only today; editing `weeklyPlan` affects only future uninitialized days.
+- [ ] Past days are read-only for exercises; `body.note` is editable on every date.
+- [ ] Stretches support optional `Morning` / `Post-workout` / `Night` sub-groups, each checked off separately.
+
+**Body screen UX**
+- [ ] Contextual single check-in card by time of day: Morning (Sleep `6h`–`9h` + `±0.5h`, Heavy/Normal/Refreshed), Afternoon (Energy & Focus `1–10`), Night (Stress `1–10` + direct decimal Weight `kg` with last weight as subtle reference).
+- [ ] Card collapses to a summary line once answered; expandable `All Biometrics` section exposes every field.
+- [ ] Bottom: 90-day GitHub-style consistency heatmap; tapping a square opens that date's read-only snapshot + editable note.
+- [ ] Inline SVG 7-day moving-average weight curve (sparse-data safe). No anatomical silhouette SVG.
+
+**Today screen**
+- [ ] Daily streak counter pill next to the progress ring.
+- [ ] Linked `Workout` and `Stretches` cards navigate to Body and auto-complete when all items in that block are checked.
+
+**Definition of done**
+- [ ] `svelte-check` 0 errors, `npm run build` passes, no console errors.
+- [ ] A full day of body data can be logged one-handed in under 20 seconds; the trend curve and heatmap render correctly with sparse data.
+- [ ] Offline: catalog, plan editing, checking off, and notes all work in airplane mode.
 
 ### M5 — Sensory feedback & polish
 - [ ] Web Audio click synthesized per action; `AudioContext` created/resumed after a user gesture.
@@ -77,7 +106,7 @@ The app must be genuinely useful after Phase A, and protected after Phase B.
 ## Phase B — Safety net
 
 ### M7 — Settings, export/import, Drive backup
-- [ ] Settings drawer: Gemini API key field (stored locally only), active `goalTag`, Apps Script URL.
+- [ ] Settings drawer: Gemini API key field (stored locally only), **Physique Goal** + **General Goal** freeform fields writing dated `goalHistory` entries, Apps Script URL.
 - [ ] Manual `.json` export and import (validated, with overwrite confirmation).
 - [ ] Single master file `habit_body_os_backup.json` (excludes temporary audio blobs; excludes the API key by default).
 - [ ] Debounced Drive sync (15 s idle, or on `visibilitychange`/`pagehide`/`online`) through the Apps Script Web App.
@@ -103,7 +132,7 @@ The app must be genuinely useful after Phase A, and protected after Phase B.
 
 ### M9 — Body chat & chat types
 - [ ] Amber `Body` chat from the Body screen's **Ask AI** button and from `+ New Chat`.
-- [ ] Body context builder: `dailyLogs.body` + active `goalTag` only (verified: no habit data leaks).
+- [ ] Body context builder: `dailyLogs.body` (metrics + routine completion) only; `goalHistory` is injected **only** when the user explicitly asks about goals (verified: no habit data leaks).
 - [ ] Filter pills: All | Habits | Body | Weekly Brief, with color-coded thread indicators.
 - [ ] `+ New Chat` color-coded selector.
 
