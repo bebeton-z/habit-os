@@ -1,0 +1,154 @@
+# ROADMAP — Habit & Body OS
+
+Rules: see `AGENTS.md`. Source of truth: `docs/SPEC.md`.
+Work **one milestone at a time**. Each milestone must be runnable and testable on an Android phone before moving on.
+Tick boxes only when the acceptance criteria are met. Log decisions in `docs/DECISIONS.md`.
+
+**Phases:** A = Core app (no AI) · B = Safety net (backup) · C = AI layer.
+The app must be genuinely useful after Phase A, and protected after Phase B.
+
+---
+
+## Phase A — Core app (no AI)
+
+### M0 — Questions & decisions
+- [ ] Agent reads `docs/SPEC.md` and `AGENTS.md`, then interviews the user (max 5 questions per round, with recommended defaults).
+- [ ] Answers to the open decisions in `AGENTS.md` §11 are written to `docs/DECISIONS.md` (router, IndexedDB wrapper, PWA tooling, units, week start day, hosting, Apps Script status).
+
+**Done when:** `DECISIONS.md` contains every answer and the user says "ready".
+
+### M1 — Scaffold, PWA shell, data layer
+- [ ] Svelte 5 + Vite + Tailwind + TypeScript (strict) project runs locally.
+- [ ] Bottom tab navigation shell: Today, Body, Chats, Settings (placeholders are fine).
+- [ ] Installable PWA with offline app shell (service worker, manifest, icons as inline/generated SVG-based assets).
+- [ ] `lib/db/` with versioned IndexedDB schema and repositories for `habits`, `dailyLogs`, `threads`, `messages`, `settings`.
+- [ ] Shared date helper for local `YYYY-MM-DD`.
+- [ ] Deployed to HTTPS hosting so it can be installed on the phone.
+
+**Done when:** app installs on the phone, opens offline, and a test write/read to IndexedDB survives a reload.
+
+### M2 — Today screen (habits, all three types)
+- [ ] Top SVG progress ring with daily completion %.
+- [ ] Habit cards sorted by current time slot (`morning` → `afternoon` → `night`; `any` handled sensibly).
+- [ ] `check`: single tap. `counter`: `-` / `+` stepper with target. `avoid`: defaults to `true` each day; long-press logs a relapse.
+- [ ] Daily log is created lazily for each new day (`avoid` initialized to `true`).
+- [ ] Optimistic UI: no loading spinners for local data; no layout shift.
+
+**Done when:** all three types work offline, state persists across reloads and across midnight.
+
+### M3 — Habit Manager
+- [ ] `+` modal to create/edit a habit: name, type, target, slot, freeform `goalTag` (no keyboard-heavy flow beyond name/tag).
+- [ ] Archive / unarchive (`active: false`); archived habits disappear from Today but history is preserved.
+- [ ] Active `goalTag` selector in Settings filters which habits show on Today (confirm exact behavior with the user first).
+
+**Done when:** a user can build their whole habit set from the UI with zero code changes.
+
+### M4 — Body screen
+- [ ] Three 1–10 touch sliders: Energy, Focus, Stress.
+- [ ] Sleep: quick-pick hours (`6h`, `7h`, `7.5h`, `8h`) + `±0.5h` stepper; wake feel: Heavy / Normal / Refreshed.
+- [ ] Weight: `-0.1` / `+0.1` stepper initialized from last logged weight (no keyboard).
+- [ ] Inline SVG 7-day moving-average weight curve.
+- [ ] All values stored in `dailyLogs.body`, every field optional.
+
+**Done when:** a full day of body data can be logged one-handed in under 20 seconds and the trend curve renders correctly with sparse data.
+
+### M5 — Sensory feedback & polish
+- [ ] Web Audio click synthesized per action; `AudioContext` created/resumed after a user gesture.
+- [ ] `navigator.vibrate` pulse per action (feature-detected).
+- [ ] 3-note harmonic chord at 100% completion (fires once per day).
+- [ ] Animations use only `transform`/`opacity`; verified smooth on the real phone.
+- [ ] Mute / haptics toggles in Settings.
+
+**Done when:** feedback feels instant (no perceptible delay) and nothing janks on the phone.
+
+### M6 — 15-second Night Check-in
+- [ ] Swipeable card deck of pending habits (swipe to complete / skip, thumb-friendly).
+- [ ] Final card: quick sliders for Energy / Focus / Stress, saved to today's body log.
+- [ ] Reachable from Today; completes in ~15 seconds with one thumb.
+
+**Done when:** closing out a day with 3–5 pending habits takes about 15 seconds.
+
+---
+
+## Phase B — Safety net
+
+### M7 — Settings, export/import, Drive backup
+- [ ] Settings drawer: Gemini API key field (stored locally only), active `goalTag`, Apps Script URL.
+- [ ] Manual `.json` export and import (validated, with overwrite confirmation).
+- [ ] Single master file `habit_body_os_backup.json` (excludes temporary audio blobs; excludes the API key by default).
+- [ ] Debounced Drive sync (15 s idle, or on `visibilitychange`/`pagehide`/`online`) through the Apps Script Web App.
+- [ ] One-tap **Restore from Drive** with validation and confirmation.
+- [ ] If the user has no Apps Script yet, agent provides the script and step-by-step deploy instructions.
+- [ ] Sync status indicator (idle / syncing / error) that never blocks the UI.
+
+**Done when:** data survives uninstalling and reinstalling the PWA via restore, and sync failures never lose local data.
+
+---
+
+## Phase C — AI layer
+
+### M8 — Gemini client & first chat (Habits only)
+- [ ] `lib/ai/` Gemini client using `gemini-3.5-flash-lite` (single config constant; no custom temperature/topK/topP; last turn is always `user`).
+- [ ] Chats screen with thread list and a chat view (text only).
+- [ ] Floating **Ask AI** button on Today opens a new Emerald `Habits` thread.
+- [ ] Habits system prompt and context builder: habits + `dailyLogs.habits` only.
+- [ ] Response style enforced in the system prompt (clear, direct, exact dates/numbers, no robotic greetings).
+- [ ] Clear error states for missing/invalid API key and network failure.
+
+**Done when:** the user asks "how consistent was I this week?" and gets an answer grounded in real dates and numbers.
+
+### M9 — Body chat & chat types
+- [ ] Amber `Body` chat from the Body screen's **Ask AI** button and from `+ New Chat`.
+- [ ] Body context builder: `dailyLogs.body` + active `goalTag` only (verified: no habit data leaks).
+- [ ] Filter pills: All | Habits | Body | Weekly Brief, with color-coded thread indicators.
+- [ ] `+ New Chat` color-coded selector.
+
+**Done when:** Habits and Body chats provably receive isolated data (add a simple debug view or test that prints the exact payload sent).
+
+### M10 — Rolling summary & Weekly Brief
+- [ ] Per-thread `rollingSummary`: updated when a thread grows; each request sends summary + last 6–8 messages + type-filtered logs.
+- [ ] Indigo/Cyan `Weekly Brief` thread covering the last 7 days of habits + body.
+- [ ] Auto-created on first app open each Monday (idempotent: never twice for the same week).
+- [ ] Manual `+ Weekly Brief` button.
+- [ ] User can reply in the brief thread (e.g., "Why did Thursday drop?").
+
+**Done when:** a 100+ message thread still sends a small, constant-size request, and Monday's brief appears exactly once.
+
+### M11 — Conversation branching
+- [ ] `Fork from here` on any message (long-press or branch icon) creates a child thread (`parentId`, `forkedFromMessageId`).
+- [ ] Child inherits only messages up to the fork point, plus parent's type, color, system prompt, and data scope.
+- [ ] Parent thread is never modified by the child.
+- [ ] Thread list shows branch relationships clearly.
+
+**Done when:** forking from message 3 of a 10-message thread yields a child containing exactly messages 1–3.
+
+### M12 — Offline outbox & resilience
+- [ ] Messages sent offline are stored with `status: 'queued'` in IndexedDB.
+- [ ] Strict FIFO worker with a single-worker lock; each response routed to its exact `threadId`.
+- [ ] Nothing deleted until a valid `200 OK` response is persisted.
+- [ ] Backoff retries on `503` / `429` / network drop: `2s → 5s → 15s → 30s`, then `Retry Needed` badge with one-tap manual retry.
+- [ ] Queue resumes after app reload; safe with multiple tabs/instances.
+- [ ] Status badges (`queued` / `retrying` / `failed`) visible in the chat list and thread.
+
+**Done when:** in airplane mode you send 3 messages across 2 different threads, reconnect, and all 3 answers land in the correct threads in order.
+
+### M13 — Voice notes
+- [ ] Press-and-hold recording with `MediaRecorder`; MIME type chosen via `isTypeSupported`.
+- [ ] **First verify** Gemini accepts the recorded format; if not, ask the user before adding any transcoding.
+- [ ] Audio → base64 → Gemini; audio blob discarded after a successful response, text kept.
+- [ ] Voice notes work through the offline outbox (audio kept until `200 OK`).
+- [ ] Audio excluded from the Drive backup.
+
+**Done when:** a voice note sent offline is answered correctly after reconnecting, and no audio remains stored afterward.
+
+---
+
+## Final pass
+
+### M14 — Hardening
+- [ ] Full offline test of every screen.
+- [ ] Restore-from-Drive tested on a fresh install.
+- [ ] Performance check: boot time, 60 fps interactions, no layout shift, on the real phone.
+- [ ] Review: no secrets in repo or backup; no dead code; README with setup + deploy + backup instructions.
+
+**Done when:** the user has used the app for a full week without data loss or blocking bugs.
