@@ -149,3 +149,14 @@ Already decided (do not re-ask): Android only; the user has a Gemini API key; mo
 - PWA tooling: `vite-plugin-pwa` or manual service worker?
 - Units for weight (kg/lb) and week start day.
 - Does the user already have a Google Apps Script Web App for Drive backup, or should the agent write it (script + deploy steps) in Milestone 7?
+
+---
+## 12. Milestone Closure & Handover Protocol
+Before concluding ANY milestone (`M1`–`M14`), the agent MUST complete these documentation steps before reporting done:
+1. **Update `docs/ROADMAP.md`:** Tick completed acceptance criteria `[x]` and note any scope adjustments or items deferred to the next milestone.
+2. **Update `docs/DECISIONS.md`:** Append any architectural, schema, UX, or dependency decisions made during the milestone (dated `YYYY-MM-DD`), including IndexedDB version bumps or trade-offs.
+3. **Maintain `docs/CHANGELOG.md`:** Append a concise milestone block listing:
+   - New or modified files (`src/...`) with a one-line purpose.
+   - Current IndexedDB schema version and store changes.
+   - Known limitations or manual verification steps required on Android.
+4. **Session Continuity:** Every doc update must be written so a fresh OpenCode session with zero chat history can immediately pick up the next milestone without re-reading the entire codebase.

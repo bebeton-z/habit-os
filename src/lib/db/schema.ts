@@ -2,7 +2,7 @@ import type { DBSchema } from 'idb';
 import type { DailyLog, Habit, Message, SettingEntry, Thread } from './types';
 
 export const DB_NAME = 'habit_body_os';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 /**
  * IndexedDB schema (v1). Every future data-model change must bump

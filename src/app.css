@@ -1,9 +1,9 @@
 @import 'tailwindcss';
 
 @theme {
-  --color-surface-0: #0b0f14;
-  --color-surface-1: #11171f;
-  --color-surface-2: #18212c;
+  --color-surface-0: #09090b;
+  --color-surface-1: #141417;
+  --color-surface-2: #1c1c21;
   --color-accent: #10b981;
   --color-accent-soft: #34d399;
 }

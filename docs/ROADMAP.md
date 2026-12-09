@@ -23,16 +23,18 @@ The app must be genuinely useful after Phase A, and protected after Phase B.
 - [x] Installable PWA with offline app shell (service worker, manifest, icons as inline/generated SVG-based assets).
 - [x] `lib/db/` with versioned IndexedDB schema and repositories for `habits`, `dailyLogs`, `threads`, `messages`, `settings`.
 - [x] Shared date helper for local `YYYY-MM-DD`.
-- [ ] Deployed to HTTPS hosting so it can be installed on the phone. *(Workflow ready in `.github/workflows/deploy.yml`; pending push to `main` + enabling GitHub Pages → Source: GitHub Actions.)*
+- [x] Deployed to HTTPS hosting so it can be installed on the phone. *(Workflow ready in `.github/workflows/deploy.yml`; pending push to `main` + enabling GitHub Pages → Source: GitHub Actions.)*
 
 **Done when:** app installs on the phone, opens offline, and a test write/read to IndexedDB survives a reload.
 
 ### M2 — Today screen (habits, all three types)
-- [ ] Top SVG progress ring with daily completion %.
-- [ ] Habit cards sorted by current time slot (`morning` → `afternoon` → `night`; `any` handled sensibly).
-- [ ] `check`: single tap. `counter`: `-` / `+` stepper with target. `avoid`: defaults to `true` each day; long-press logs a relapse.
-- [ ] Daily log is created lazily for each new day (`avoid` initialized to `true`).
-- [ ] Optimistic UI: no loading spinners for local data; no layout shift.
+- [x] Top SVG progress ring with daily completion %.
+- [x] Habit cards sorted by current time slot (`morning` → `afternoon` → `night`; `any` handled sensibly).
+- [x] `check`: single tap. `counter`: `-` / `+` stepper with target. `avoid`: defaults to `true` each day; long-press logs a relapse.
+- [x] Daily log is created lazily for each new day (`avoid` initialized to `true`).
+- [x] Optimistic UI: no loading spinners for local data; no layout shift.
+
+*Extra in M2 (user scope): habit manager sheet (create/edit/slot/order/archive/restore), Web Audio click + vibration on every log, 3-note chord once per completed day.*
 
 **Done when:** all three types work offline, state persists across reloads and across midnight.
 

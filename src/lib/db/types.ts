@@ -14,6 +14,8 @@ export interface Habit {
   goalTag?: string;
   /** Archived habits keep `active: false`; data is never deleted. */
   active: boolean;
+  /** Manual order inside the habit's time slot (ascending). */
+  order?: number;
 }
 
 export type WakeState = 'heavy' | 'normal' | 'refreshed';

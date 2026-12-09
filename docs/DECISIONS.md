@@ -39,4 +39,22 @@ Append-only log of every technical decision made while building. Format: date | 
 
 ---
 
-*Next: M2 — Today screen (habits, all three types).*
+## 2026-12-09 — M2: Today screen
+
+| Decision | Value | Reason |
+|---|---|---|
+| **Theme hexes** | Background `#09090B`, cards `#141417`, raised `#1C1C21`, accent `#10B981` | User's explicit OLED palette for M2; replaces the M1 `#0b0f14`/`#11171f` tokens. `index.html` `theme-color` and the PWA manifest were updated to match. |
+| **Habit order** | Optional `order?: number` on `Habit`, scoped per time slot; IndexedDB **v2** migration backfills it (slot order, then name) | The spec requires user-controlled ordering inside a slot. Optional field + backfill keeps existing data valid; `sortHabits` falls back to name when `order` is missing. |
+| **Slot grouping** | `src/lib/habit-slots.ts`: `SLOT_ORDER` (`morning` → `afternoon` → `night` → `any`), labels, `slotForHour` (05–11 / 12–17 / 18–04), `nextOrder` | One shared source for slot order; `any` is grouped last so it never hides between fixed slots. The current slot gets a `NOW` badge instead of reordering the list (list stays stable while logging). |
+| **Today state** | `src/lib/state/today.svelte.ts` rune module: `todayState` + `loadToday`, optimistic `toggleCheck`/`stepCounter`/`toggleRelapse`, habit CRUD helpers | Matches the "components never touch IndexedDB" rule. Mutations update the rune log immediately (`$state` deep proxy), then persist via `saveDailyLog`; failures surface in `todayState.error`. |
+| **Day rollover** | 30 s interval + `visibilitychange` compare `todayState.dateKey` with `todayKey()` and reload | Keeps Today correct across midnight without a reload, and after the phone has been asleep. |
+| **Avoid interaction** | Tap does nothing; **long-press (450 ms)** logs a relapse, second long-press undoes it | Matches the roadmap. Deliberate friction prevents accidental relapse logs, and the card shows `Hold to log a relapse` / `Hold to undo` so it is discoverable. |
+| **Completion celebration** | `playCompletionChord()` + `pulseCompletion()` once per day, guarded by the `settings` key `celebration:YYYY-MM-DD` | The chord must fire exactly once per day, including after a reload. |
+| **Feedback modules** | `src/lib/feedback/audio.ts` (lazy `AudioContext`, triangle click, 3-note C-E-G chord) and `haptics.ts` (`navigator.vibrate`) | Synthesized only — no audio files, no libraries. Both feature-detect and swallow errors so unsupported devices just stay silent. |
+| **Habit Manager placement** | Bottom sheet opened from a header pencil button (not a floating `+`) | A fixed FAB overlapped the last habit card on a 537 px-tall viewport (measured: FAB bottom 461 vs card bottom 467). The header button keeps the list unobstructed and the touch target is 44×44 px. |
+| **M2 scope** | Habit Manager (create/edit/slot/order/archive/restore) shipped inside M2 per the user's instruction, **without** the M3 `goalTag` filter | Roadmap lists the manager under M3. `goalTag` is captured and displayed but does not filter Today yet — that stays M3. |
+| **M2 verification** | `svelte-check`: 0 errors; `npm run build` passes; browser run: created all three types, logged check/counter/avoid, 100 % ring + chord state, reload persistence, reorder, archive + restore, slot edit, no console errors | Runtime check in the production build (`npm run preview`), not just type-checked. |
+
+---
+
+*Next: M3 — Habit Manager (goalTag filter only; the manager UI is already shipped in M2).*

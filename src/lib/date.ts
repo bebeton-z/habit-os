@@ -58,3 +58,12 @@ export function formatDateKey(key: string, locale = 'en-US'): string {
     year: 'numeric'
   });
 }
+
+/** Header format, e.g. "Wednesday, December 9". */
+export function formatHeaderDateKey(key: string, locale = 'en-US'): string {
+  return parseDateKey(key).toLocaleDateString(locale, {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric'
+  });
+}

@@ -1,13 +1,18 @@
+import { SLOT_ORDER } from '../habit-slots';
 import { getDB } from './index';
 import type { Habit } from './types';
 
-const SLOT_ORDER: readonly Habit['slot'][] = ['morning', 'afternoon', 'night', 'any'];
-
-/** Sorts habits by time slot, then by name. */
+/** Sorts habits by time slot, then manual order, then name. */
 export function sortHabits(habits: Habit[]): Habit[] {
   return [...habits].sort((a, b) => {
     const slotDiff = SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot);
-    return slotDiff !== 0 ? slotDiff : a.name.localeCompare(b.name);
+    if (slotDiff !== 0) return slotDiff;
+
+    const orderDiff =
+      (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER);
+    if (orderDiff !== 0) return orderDiff;
+
+    return a.name.localeCompare(b.name);
   });
 }
 
@@ -28,6 +33,13 @@ export async function getHabit(id: string): Promise<Habit | undefined> {
 export async function saveHabit(habit: Habit): Promise<void> {
   const db = await getDB();
   await db.put('habits', habit);
+}
+
+/** Writes several habits (e.g. reordering) in one transaction. */
+export async function saveHabits(habits: Habit[]): Promise<void> {
+  const db = await getDB();
+  const tx = db.transaction('habits', 'readwrite');
+  await Promise.all([...habits.map((habit) => tx.store.put(habit)), tx.done]);
 }
 
 /** Archive or unarchive a habit. History is preserved either way. */
