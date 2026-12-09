@@ -1,0 +1,23 @@
+import { getDB } from './index';
+
+export async function getSetting<T>(key: string): Promise<T | undefined> {
+  const db = await getDB();
+  const entry = await db.get('settings', key);
+  return entry?.value as T | undefined;
+}
+
+export async function setSetting<T>(key: string, value: T): Promise<void> {
+  const db = await getDB();
+  await db.put('settings', { key, value });
+}
+
+export async function getAllSettings(): Promise<Record<string, unknown>> {
+  const db = await getDB();
+  const entries = await db.getAll('settings');
+  return Object.fromEntries(entries.map((entry) => [entry.key, entry.value]));
+}
+
+export async function deleteSetting(key: string): Promise<void> {
+  const db = await getDB();
+  await db.delete('settings', key);
+}

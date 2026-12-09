@@ -12,18 +12,18 @@ The app must be genuinely useful after Phase A, and protected after Phase B.
 ## Phase A — Core app (no AI)
 
 ### M0 — Questions & decisions
-- [ ] Agent reads `docs/SPEC.md` and `AGENTS.md`, then interviews the user (max 5 questions per round, with recommended defaults).
-- [ ] Answers to the open decisions in `AGENTS.md` §11 are written to `docs/DECISIONS.md` (router, IndexedDB wrapper, PWA tooling, units, week start day, hosting, Apps Script status).
+- [x] Agent reads `docs/SPEC.md` and `AGENTS.md`, then interviews the user (max 5 questions per round, with recommended defaults).
+- [x] Answers to the open decisions in `AGENTS.md` §11 are written to `docs/DECISIONS.md` (router, IndexedDB wrapper, PWA tooling, units, week start day, hosting, Apps Script status).
 
 **Done when:** `DECISIONS.md` contains every answer and the user says "ready".
 
 ### M1 — Scaffold, PWA shell, data layer
-- [ ] Svelte 5 + Vite + Tailwind + TypeScript (strict) project runs locally.
-- [ ] Bottom tab navigation shell: Today, Body, Chats, Settings (placeholders are fine).
-- [ ] Installable PWA with offline app shell (service worker, manifest, icons as inline/generated SVG-based assets).
-- [ ] `lib/db/` with versioned IndexedDB schema and repositories for `habits`, `dailyLogs`, `threads`, `messages`, `settings`.
-- [ ] Shared date helper for local `YYYY-MM-DD`.
-- [ ] Deployed to HTTPS hosting so it can be installed on the phone.
+- [x] Svelte 5 + Vite + Tailwind + TypeScript (strict) project runs locally.
+- [x] Bottom tab navigation shell: Today, Body, Chats, Settings (placeholders are fine).
+- [x] Installable PWA with offline app shell (service worker, manifest, icons as inline/generated SVG-based assets).
+- [x] `lib/db/` with versioned IndexedDB schema and repositories for `habits`, `dailyLogs`, `threads`, `messages`, `settings`.
+- [x] Shared date helper for local `YYYY-MM-DD`.
+- [ ] Deployed to HTTPS hosting so it can be installed on the phone. *(Workflow ready in `.github/workflows/deploy.yml`; pending push to `main` + enabling GitHub Pages → Source: GitHub Actions.)*
 
 **Done when:** app installs on the phone, opens offline, and a test write/read to IndexedDB survives a reload.
 

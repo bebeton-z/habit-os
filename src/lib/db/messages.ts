@@ -1,0 +1,41 @@
+import { getDB } from './index';
+import type { Message, MessageStatus } from './types';
+
+/** Messages of one thread, oldest first. */
+export async function listMessages(threadId: string): Promise<Message[]> {
+  const db = await getDB();
+  const messages = await db.getAllFromIndex('messages', 'by-thread', threadId);
+  return messages.sort((a, b) => a.timestamp - b.timestamp);
+}
+
+export async function getMessage(messageId: string): Promise<Message | undefined> {
+  const db = await getDB();
+  return db.get('messages', messageId);
+}
+
+export async function saveMessage(message: Message): Promise<void> {
+  const db = await getDB();
+  await db.put('messages', message);
+}
+
+export async function updateMessageStatus(
+  messageId: string,
+  status: MessageStatus,
+  retryCount?: number
+): Promise<void> {
+  const db = await getDB();
+  const message = await db.get('messages', messageId);
+  if (!message) return;
+  await db.put('messages', {
+    ...message,
+    status,
+    retryCount: retryCount ?? message.retryCount
+  });
+}
+
+/** Queued messages in FIFO order (used by the offline outbox). */
+export async function listQueuedMessages(): Promise<Message[]> {
+  const db = await getDB();
+  const messages = await db.getAllFromIndex('messages', 'by-status', 'queued');
+  return messages.sort((a, b) => a.timestamp - b.timestamp);
+}
