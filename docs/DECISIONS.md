@@ -57,4 +57,19 @@ Append-only log of every technical decision made while building. Format: date | 
 
 ---
 
-*Next: M3 — Habit Manager (goalTag filter only; the manager UI is already shipped in M2).*
+## 2026-12-09 — M3: Goal tag filter
+
+| Decision | Value | Reason |
+|---|---|---|
+| **Filter state** | New rune module `src/lib/state/filter.svelte.ts` holding `activeGoalTag`, `goalTags`, `loaded`, `error` | Settings and Today must read/write the same filter. A module singleton matches the existing `today.svelte.ts` pattern and keeps DB access out of components. |
+| **Persistence key** | `settings.activeGoalTag` (`string \| null`; `null` = All) | Uses the existing flat `settings` store, so **no IndexedDB migration** (schema stays v2). The same key will feed the M9 Body context builder's "active goalTag". |
+| **Tag options** | Derived from **every** habit record, including archived, trimmed and sorted A→Z; no hardcoded tags | Satisfies the "all existing `goalTag` values stored in IndexedDB" requirement and the zero-hardcoding rule. |
+| **Stale filter reset** | If the active tag disappears from all habits (e.g. renamed/edited), `syncGoalTags` resets the filter to All and persists `null` | Prevents an invisible, permanently empty Today screen with no way to recover except Settings. |
+| **Today filtering** | Only **active** habits whose `goalTag` exactly matches are shown; grouping, counts, and the progress ring use that filtered subset | The user asked for the displayed habits to be filtered; scoring the visible subset keeps the ring and list consistent. |
+| **Full-day celebration** | `completion()` can accept a habit list, but `isDayComplete()` always passes the default (all active habits) | Filtering down to "100% of this goal" must not fire the once-per-day chord while the real day is incomplete. |
+| **Today indicator** | Slim emerald bar under the header: "Showing {tag}" + 44 px "Show all" action; filtered-empty state offers "Show all habits" | Subtle, thumb-reachable, and always gives a one-tap escape from the filter. |
+| **M3 verification** | `svelte-check`: 0 errors / 0 warnings; `npm run build` passes (PWA precache generated) | Type-check + production build; Android manual steps listed in `CHANGELOG.md`. |
+
+---
+
+*Next: M4 — Body screen.*

@@ -1,7 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Icon from '../lib/components/Icon.svelte';
   import { getDB } from '../lib/db';
   import { getSetting, setSetting } from '../lib/db/settings';
+  import { playClick } from '../lib/feedback/audio';
+  import { pulse } from '../lib/feedback/haptics';
+  import { filterState, loadFilter, setActiveGoalTag } from '../lib/state/filter.svelte';
 
   const SELF_TEST_KEY = 'diag:self-test';
 
@@ -42,22 +46,89 @@
     }
   }
 
+  async function chooseGoalTag(tag: string | null): Promise<void> {
+    if (filterState.activeGoalTag === tag) return;
+    playClick();
+    pulse();
+    await setActiveGoalTag(tag);
+  }
+
   onMount(() => {
     void refresh();
+    void loadFilter();
   });
 </script>
 
 <section class="space-y-4">
   <header class="pt-2">
     <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">
-      Milestone 7
+      Preferences
     </p>
     <h1 class="mt-1 text-2xl font-semibold tracking-tight text-slate-50">Settings</h1>
     <p class="mt-2 text-sm leading-6 text-slate-400">
-      API key, goal tag, and Google Drive backup will live here. For now, this screen
-      verifies that local storage works on this device.
+      Choose which goal tag filters Today. The API key and Google Drive backup will live here in
+      a later milestone.
     </p>
   </header>
+
+  <div class="rounded-2xl border border-white/5 bg-surface-1 p-5">
+    <div class="flex items-center gap-2">
+      <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-accent/10 text-emerald-300">
+        <Icon name="filter" size={16} />
+      </span>
+      <h2 class="text-sm font-semibold text-slate-200">Goal filter</h2>
+    </div>
+    <p class="mt-2 text-sm leading-6 text-slate-400">
+      Pick a goal tag to narrow Today to matching habits. "All" shows every active habit.
+    </p>
+
+    {#if !filterState.loaded}
+      <div class="mt-3 flex flex-wrap gap-2" aria-hidden="true">
+        {#each [0, 1, 2] as index (index)}
+          <div class="h-11 w-16 animate-pulse rounded-full bg-white/10"></div>
+        {/each}
+      </div>
+    {:else}
+      <div class="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          class="min-h-11 rounded-full border px-4 text-xs font-medium transition-colors {filterState.activeGoalTag ===
+          null
+            ? 'border-accent/60 bg-accent/10 text-emerald-200'
+            : 'border-white/10 bg-surface-2 text-slate-300'}"
+          aria-pressed={filterState.activeGoalTag === null}
+          onclick={() => void chooseGoalTag(null)}
+        >
+          All
+        </button>
+        {#each filterState.goalTags as tag (tag)}
+          <button
+            type="button"
+            class="min-h-11 rounded-full border px-4 text-xs font-medium transition-colors {filterState.activeGoalTag ===
+            tag
+              ? 'border-accent/60 bg-accent/10 text-emerald-200'
+              : 'border-white/10 bg-surface-2 text-slate-300'}"
+            aria-pressed={filterState.activeGoalTag === tag}
+            onclick={() => void chooseGoalTag(tag)}
+          >
+            {tag}
+          </button>
+        {/each}
+      </div>
+
+      {#if filterState.goalTags.length === 0}
+        <p class="mt-3 text-xs leading-5 text-slate-500">
+          No goal tags yet. Add one while creating or editing a habit from the Today screen.
+        </p>
+      {/if}
+    {/if}
+
+    {#if filterState.error}
+      <p class="mt-3 rounded-lg bg-red-500/10 px-3 py-2 text-xs leading-5 text-red-300" role="alert">
+        {filterState.error}
+      </p>
+    {/if}
+  </div>
 
   <div class="rounded-2xl border border-white/5 bg-surface-1 p-5">
     <h2 class="text-sm font-semibold text-slate-200">Local storage check</h2>

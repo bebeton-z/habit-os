@@ -6,6 +6,7 @@ import { todayKey } from '../date';
 import { playClick, playCompletionChord } from '../feedback/audio';
 import { pulse, pulseCompletion } from '../feedback/haptics';
 import { nextOrder } from '../habit-slots';
+import { syncGoalTags } from './filter.svelte';
 
 export interface HabitDraft {
   name: string;
@@ -63,11 +64,16 @@ export function isHabitComplete(habit: Habit): boolean {
   return value === true;
 }
 
-export function completion(): { done: number; total: number } {
+/**
+ * Scores a set of habits. Defaults to every active habit when no list is given,
+ * so the full-day celebration always uses the complete habit set.
+ */
+export function completion(
+  habits: Habit[] = todayState.allHabits.filter((habit) => habit.active)
+): { done: number; total: number } {
   let done = 0;
   let total = 0;
-  for (const habit of todayState.allHabits) {
-    if (!habit.active) continue;
+  for (const habit of habits) {
     total += 1;
     if (isHabitComplete(habit)) done += 1;
   }
@@ -95,6 +101,7 @@ export async function loadToday(): Promise<void> {
     todayState.allHabits = allHabits;
     todayState.log = log;
     todayState.celebrated = celebrated;
+    syncGoalTags(allHabits);
   } catch (cause) {
     todayState.error = errorMessage(cause);
   } finally {
@@ -160,6 +167,7 @@ export function toggleRelapse(habit: Habit): void {
 
 async function refreshHabits(): Promise<void> {
   todayState.allHabits = await listHabits();
+  syncGoalTags(todayState.allHabits);
 }
 
 export async function createHabit(draft: HabitDraft): Promise<void> {

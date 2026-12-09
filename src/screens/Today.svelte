@@ -9,6 +9,7 @@
   import type { HabitSlot } from '../lib/db/types';
   import { formatHeaderDateKey, todayKey } from '../lib/date';
   import { SLOT_LABELS, SLOT_ORDER, slotForHour } from '../lib/habit-slots';
+  import { filterState, loadFilter, setActiveGoalTag } from '../lib/state/filter.svelte';
   import { completion, loadToday, todayState } from '../lib/state/today.svelte';
 
   const SLOT_GROUPS: { slot: HabitSlot; label: string }[] = SLOT_ORDER.map((slot) => ({
@@ -19,20 +20,31 @@
   let managerOpen = $state(false);
   let now = $state(new Date());
 
-  const stats = $derived(completion());
+  const activeHabits = $derived(
+    todayState.allHabits.filter(
+      (habit) =>
+        habit.active &&
+        (!filterState.activeGoalTag || habit.goalTag === filterState.activeGoalTag)
+    )
+  );
+  const stats = $derived(completion(activeHabits));
   const percent = $derived(stats.total === 0 ? 0 : Math.round((stats.done / stats.total) * 100));
   const currentSlot = $derived(slotForHour(now.getHours()));
+  const hasActiveHabits = $derived(todayState.allHabits.some((habit) => habit.active));
   const groups = $derived(
     SLOT_GROUPS.map((group) => ({
       ...group,
-      habits: sortHabits(
-        todayState.allHabits.filter((habit) => habit.active && habit.slot === group.slot)
-      )
+      habits: sortHabits(activeHabits.filter((habit) => habit.slot === group.slot))
     })).filter((group) => group.habits.length > 0)
   );
 
+  function clearFilter(): void {
+    void setActiveGoalTag(null);
+  }
+
   onMount(() => {
     void loadToday();
+    void loadFilter();
 
     const tick = setInterval(() => {
       now = new Date();
@@ -86,6 +98,27 @@
     <ProgressRing percent={percent} />
   </header>
 
+  {#if filterState.activeGoalTag}
+    <div
+      class="flex items-center justify-between gap-3 rounded-xl border border-accent/20 bg-accent/5 px-3 py-1.5"
+    >
+      <p class="flex min-w-0 items-center gap-1.5 text-xs text-emerald-300">
+        <Icon name="filter" size={14} />
+        <span class="truncate">
+          Showing <span class="font-semibold">{filterState.activeGoalTag}</span>
+        </span>
+      </p>
+      <button
+        type="button"
+        class="-my-2 flex h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium text-slate-300 transition-transform active:scale-90"
+        onclick={clearFilter}
+      >
+        <Icon name="close" size={13} />
+        Show all
+      </button>
+    </div>
+  {/if}
+
   {#if todayState.error}
     <div class="rounded-2xl border border-red-500/20 bg-red-500/10 p-4">
       <p class="text-xs leading-5 text-red-200">{todayState.error}</p>
@@ -107,20 +140,40 @@
       {/each}
     </div>
   {:else if stats.total === 0}
-    <div class="rounded-2xl border border-dashed border-white/10 bg-surface-1 p-6 text-center">
-      <p class="text-sm font-medium text-slate-200">No habits yet</p>
-      <p class="mx-auto mt-1 max-w-[16rem] text-xs leading-5 text-slate-400">
-        Create your first habit to start tracking. Everything stays on this device.
-      </p>
-      <button
-        type="button"
-        class="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-accent px-4 text-sm font-semibold text-slate-950 transition-transform active:scale-95"
-        onclick={() => (managerOpen = true)}
-      >
-        <Icon name="plus" size={16} />
-        Create a habit
-      </button>
-    </div>
+    {#if filterState.activeGoalTag && hasActiveHabits}
+      <div class="rounded-2xl border border-dashed border-white/10 bg-surface-1 p-6 text-center">
+        <p class="text-sm font-medium text-slate-200">
+          No habits tagged "{filterState.activeGoalTag}"
+        </p>
+        <p class="mx-auto mt-1 max-w-[16rem] text-xs leading-5 text-slate-400">
+          No active habit uses this tag right now. Add it in the habit manager, or show every
+          habit.
+        </p>
+        <button
+          type="button"
+          class="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-accent px-4 text-sm font-semibold text-slate-950 transition-transform active:scale-95"
+          onclick={clearFilter}
+        >
+          <Icon name="filter" size={16} />
+          Show all habits
+        </button>
+      </div>
+    {:else}
+      <div class="rounded-2xl border border-dashed border-white/10 bg-surface-1 p-6 text-center">
+        <p class="text-sm font-medium text-slate-200">No habits yet</p>
+        <p class="mx-auto mt-1 max-w-[16rem] text-xs leading-5 text-slate-400">
+          Create your first habit to start tracking. Everything stays on this device.
+        </p>
+        <button
+          type="button"
+          class="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-accent px-4 text-sm font-semibold text-slate-950 transition-transform active:scale-95"
+          onclick={() => (managerOpen = true)}
+        >
+          <Icon name="plus" size={16} />
+          Create a habit
+        </button>
+      </div>
+    {/if}
   {:else}
     <div class="space-y-5">
       {#each groups as group (group.slot)}

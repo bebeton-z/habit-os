@@ -39,9 +39,11 @@ The app must be genuinely useful after Phase A, and protected after Phase B.
 **Done when:** all three types work offline, state persists across reloads and across midnight.
 
 ### M3 — Habit Manager
-- [ ] `+` modal to create/edit a habit: name, type, target, slot, freeform `goalTag` (no keyboard-heavy flow beyond name/tag).
-- [ ] Archive / unarchive (`active: false`); archived habits disappear from Today but history is preserved.
-- [ ] Active `goalTag` selector in Settings filters which habits show on Today (confirm exact behavior with the user first).
+- [x] `+` modal to create/edit a habit: name, type, target, slot, freeform `goalTag` (no keyboard-heavy flow beyond name/tag).
+- [x] Archive / unarchive (`active: false`); archived habits disappear from Today but history is preserved.
+- [x] Active `goalTag` selector in Settings filters which habits show on Today (confirm exact behavior with the user first).
+
+*M3 note: the manager form and archive/restore shipped inside M2 (user scope). M3 added only the `goalTag` filter: Settings pills (default `All`, options derived from every stored tag) and a Today filter that shows only matching active habits with a subtle indicator and a one-tap "Show all". The progress ring scores the filtered subset; the 100% chord still requires the full day.*
 
 **Done when:** a user can build their whole habit set from the UI with zero code changes.
 

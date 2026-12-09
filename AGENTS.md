@@ -165,3 +165,9 @@ Before concluding ANY milestone (`M1`–`M14`), the agent MUST complete these do
 ## 13. Git & Token Conservation Policy
 - **Never run `git commit`, `git push`, `git pull`, or branch commands.** The user manages all Git operations manually from their own terminal to conserve agent quota.
 - After completing a milestone and updating the docs (`ROADMAP.md`, `DECISIONS.md`, `CHANGELOG.md`), simply provide a suggested commit message at the end of your summary so the user can commit and push themselves.
+
+---
+## 14. Concise Output Policy
+- Keep your final chat response **concise**.
+- Do NOT repeat file lists, test checklists, or doc updates already written in `docs/CHANGELOG.md`.
+- Output ONLY: (1) `svelte-check` & `build` status, (2) any blocking blocker/limitation if one exists, and (3) a single-line `git commit` command.

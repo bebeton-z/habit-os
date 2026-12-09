@@ -15,7 +15,8 @@
     | 'down'
     | 'close'
     | 'clock'
-    | 'refresh';
+    | 'refresh'
+    | 'filter';
 
   let {
     name,
@@ -76,6 +77,8 @@
   {:else if name === 'clock'}
     <circle cx="12" cy="12" r="9" />
     <path d="M12 7v5l3 2" />
+  {:else if name === 'filter'}
+    <path d="M4 5h16l-6 7v5l-4 2v-7L4 5Z" />
   {:else}
     <path d="M20 12a8 8 0 1 1-2.34-5.66" />
     <path d="M20 4v5h-5" />
