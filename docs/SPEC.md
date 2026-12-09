@@ -8,7 +8,7 @@
 * **Storage & Silent Cloud Backup ($0 Cost):**
   * **Primary Engine (`IndexedDB`):** All habits, daily biometric logs, chat threads, branches, and offline message queues live locally on the phone for zero-latency reads/writes.
   * **Background Google Drive Sync (via Google Apps Script):** Whenever local data changes, a debounced background worker (15s idle or on app close/online event) silently updates a single master JSON file (`habit_body_os_backup.json`) on Google Drive (excluding temporary audio files). Includes one-tap full restore from Google Drive and manual `.json` export/import.
-
+* **Hosting & Deployment (GitHub Pages):** Hosted on GitHub Pages (`https://bebeton-z.github.io/habit-os/`) and deployed automatically via GitHub Actions (`.github/workflows/deploy.yml`) on every push to `main`. Vite `base` MUST be set to `'/habit-os/'`, and all PWA manifest paths (`start_url`, `scope`, icons) must resolve under `/habit-os/`.
 ---
 
 ## 2. Dynamic Data Architecture

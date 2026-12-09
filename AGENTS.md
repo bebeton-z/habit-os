@@ -140,14 +140,12 @@ Rules:
 - [ ] Final message includes phone test steps.
 
 ---
-
 ## 11. Open decisions (ask the user in Milestone 1, then log answers)
 
-Already decided (do not re-ask): Android only; the user has a Gemini API key; model is `gemini-3.5-flash-lite`.
+Already decided (do not re-ask): Android only; the user has a Gemini API key; model is `gemini-3.5-flash-lite`; hosting is GitHub Pages via GitHub Actions with Vite `base: '/habit-os/'`.
 
 - Router: none / lightweight hash router / SvelteKit?
 - IndexedDB wrapper: tiny `idb` dependency or hand-written?
 - PWA tooling: `vite-plugin-pwa` or manual service worker?
 - Units for weight (kg/lb) and week start day.
-- Hosting for the PWA (e.g., GitHub Pages / Cloudflare Pages / Netlify). A PWA needs HTTPS to install on Android.
 - Does the user already have a Google Apps Script Web App for Drive backup, or should the agent write it (script + deploy steps) in Milestone 7?
