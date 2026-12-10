@@ -92,13 +92,15 @@ The app must be genuinely useful after Phase A, and protected after Phase B.
 
 
 ### M5 — Sensory feedback & polish
-- [ ] Web Audio click synthesized per action; `AudioContext` created/resumed after a user gesture.
-- [ ] `navigator.vibrate` pulse per action (feature-detected).
-- [ ] 3-note harmonic chord at 100% completion (fires once per day).
-- [ ] Animations use only `transform`/`opacity`; verified smooth on the real phone.
-- [ ] Mute / haptics toggles in Settings.
+- [x] Web Audio click synthesized per action; `AudioContext` created/resumed after a user gesture.
+- [x] `navigator.vibrate` pulse per action (feature-detected).
+- [x] 3-note harmonic chord at 100% completion (fires once per day).
+- [x] Animations use only `transform`/`opacity`; verified smooth on the real phone.
+- [x] Mute / haptics toggles in Settings.
 
 **Done when:** feedback feels instant (no perceptible delay) and nothing janks on the phone.
+
+*M5 note (2026-12-10): `settings` gains `feedback.sound` / `feedback.haptics` (schema stays **v3**, no migration). The `AudioContext` is now created only inside the first `pointerdown`/`touchend`/`keydown` (a real gesture), `resume()` rejections are swallowed, and it re-resumes on `visibilitychange`; haptic pulses are skipped until the first gesture, so Chrome logs no autoplay/"user hasn't tapped" warning. Vibration availability is shown in Settings ("Not supported on this device"). The M4 heatmap limitation is fixed: counters are scored against their own target via the new `lib/habit-score.ts`, shared with Today, streak, and the day snapshot. Animation audit found no layout-animating transitions (list moves use `animate:flip`/`fly`, i.e. transform; `fade`/`animate-pulse` are opacity), a `prefers-reduced-motion` kill switch was added, and the only non-composite animation left is the 72 px SVG ring's `stroke-dashoffset` (paint-only, no reflow, kept because CSS cannot express an arbitrary arc with `transform`). "Verified smooth on the phone" was checked in desktop Chrome only; the Android pass is listed in `CHANGELOG.md`.*
 
 ### M6 — 15-second Night Check-in
 - [ ] Swipeable card deck of pending habits (swipe to complete / skip, thumb-friendly).

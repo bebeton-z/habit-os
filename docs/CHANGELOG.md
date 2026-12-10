@@ -137,6 +137,70 @@ Per-habit `goalTag` and the M3 filter are retired.
 
 ---
 
+## M5 — Sensory feedback & polish (2026-12-10)
+
+**Scope:** persistent sound/haptics toggles, warning-free audio unlock, a full animation
+audit, and the M4 counter-target scoring fix.
+
+### New files
+
+| File | Purpose |
+|---|---|
+| `src/lib/state/feedback.svelte.ts` | Rune state + IndexedDB persistence for the `sound` / `haptics` toggles. |
+| `src/lib/habit-score.ts` | Shared target-aware habit scoring (`habitTargetValue`, `isHabitValueComplete`, `habitLogStats`). |
+
+### Modified files
+
+| File | Change |
+|---|---|
+| `src/lib/feedback/audio.ts` | Mute-aware; `installAudioUnlock()` creates/resumes the `AudioContext` inside the first gesture, catches `resume()` rejections, re-resumes on `visibilitychange`. |
+| `src/lib/feedback/haptics.ts` | Haptics toggle + feature detection + first-gesture gate; new `isHapticsSupported()`. |
+| `src/main.ts` | Installs the audio/haptics unlock listeners and hydrates prefs after mount (shell still paints first). |
+| `src/screens/Settings.svelte` | New **Feedback** card with two `role="switch"` rows (Sound, Haptics), inline save error, "Not supported on this device" hint. |
+| `src/lib/state/today.svelte.ts` | `isHabitComplete` / `habitDoneOnDay` now delegate to `lib/habit-score.ts`. |
+| `src/lib/state/body.svelte.ts` | `bodyState.habits` retains the habit list (with targets) for heatmap/snapshot scoring. |
+| `src/lib/components/ConsistencyHeatmap.svelte` | New `habits` prop; habit ratio is scored per habit against its own target instead of `value > 0`. |
+| `src/screens/Body.svelte` | Passes `habits` to the heatmap; the day-note habit totals use the same target-aware scoring. |
+| `src/app.css` | `prefers-reduced-motion` block that collapses animations/transitions. |
+
+### Data / schema
+
+- IndexedDB **v3** unchanged; no migration.
+- New `settings` keys: `feedback.sound`, `feedback.haptics` (`boolean`, missing = `true`).
+
+### Known limitations
+
+- The counter fix is binary per habit: a counter counts once `value >= target`, so a day
+  with only partial counters scores 0 on the habit ratio (same rule as the Today ring and
+  streak). Values are still not scored fractionally against the target.
+- Heatmap cells with a stored log but a 0 score still read "No data" in the cell tooltip;
+  partial-counter days therefore look like empty days at that level.
+- `ProgressRing` still animates `stroke-dashoffset` (paint-only on a 72 px SVG path, no
+  reflow, disabled under reduced motion); everything else animates `transform`/`opacity`.
+- Smoothness was verified in desktop Chrome; the 60 fps check on the Android phone is the
+  manual step below.
+- Nothing plays before the first tap of a session (the `AudioContext` is created inside
+  that gesture by design); Chrome logs no autoplay or `navigator.vibrate` warnings.
+
+### Manual verification on Android (Chrome, installed PWA)
+
+1. Open **Settings → Feedback**. Toggle **Sound** off, tap a habit on Today: silent, no
+   vibration change, console clean. Reopen the PWA: the toggle is still off.
+2. Toggle **Sound** back on and tap a habit: the click plays immediately on the first tap
+   (no second tap needed) and a short vibration is felt. Check `chrome://remote`/DevTools
+   console for zero AudioContext warnings.
+3. Toggle **Haptics** off, tap a habit: click only. Turn it back on: vibration returns.
+4. Complete every habit for the day: the 3-note chord and the longer vibration fire once;
+   reload and confirm they do not repeat.
+5. Create a counter habit with target `10`, log `1`, then open **Body**: today's heatmap
+   cell is not "Complete". Log up to `10` and confirm the cell turns complete and the
+   Today ring only credits the habit at `10/10`.
+6. Scroll Today/Body quickly, open and close the habit manager and the Week drawer, and
+   toggle biometric values: no layout jump, no stutter (transform/opacity only).
+7. Airplane mode: repeat steps 1–3 — feedback is fully local.
+
+---
+
 ## Fix — Svelte proxy IndexedDB writes (2026-12-10)
 
 | File | Change |

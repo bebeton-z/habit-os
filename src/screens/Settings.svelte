@@ -4,7 +4,12 @@
   import { getDB } from '../lib/db';
   import { getSetting, setSetting } from '../lib/db/settings';
   import { playClick } from '../lib/feedback/audio';
-  import { pulse } from '../lib/feedback/haptics';
+  import { isHapticsSupported, pulse } from '../lib/feedback/haptics';
+  import {
+    feedbackState,
+    setHapticsEnabled,
+    setSoundEnabled
+  } from '../lib/state/feedback.svelte';
   import { loadGoals, goalsState, currentGoalText, currentGoalDate, saveGoal } from '../lib/state/goals.svelte';
 
   const SELF_TEST_KEY = 'diag:self-test';
@@ -18,6 +23,9 @@
   let generalDraft = $state('');
   let physiqueSaving = $state(false);
   let generalSaving = $state(false);
+
+  let feedbackError = $state<string | null>(null);
+  let hapticsSupported = $state(true);
 
   const physiqueCurrent = $derived(currentGoalText('physique'));
   const generalCurrent = $derived(currentGoalText('general'));
@@ -61,12 +69,39 @@
   }
 
   onMount(() => {
+    hapticsSupported = isHapticsSupported();
     void refresh();
     void loadGoals().then(() => {
       physiqueDraft = currentGoalText('physique');
       generalDraft = currentGoalText('general');
     });
   });
+
+  function reportFeedbackError(cause: unknown): void {
+    feedbackError = cause instanceof Error ? cause.message : String(cause);
+  }
+
+  async function toggleSound(): Promise<void> {
+    const next = !feedbackState.sound;
+    feedbackError = null;
+    try {
+      await setSoundEnabled(next);
+      if (next) playClick();
+    } catch (cause) {
+      reportFeedbackError(cause);
+    }
+  }
+
+  async function toggleHaptics(): Promise<void> {
+    const next = !feedbackState.haptics;
+    feedbackError = null;
+    try {
+      await setHapticsEnabled(next);
+      if (next) pulse();
+    } catch (cause) {
+      reportFeedbackError(cause);
+    }
+  }
 
   async function handlePhysiqueSave(): Promise<void> {
     if (physiqueSaving || !physiqueChanged) return;
@@ -103,6 +138,84 @@
       Configure your goals, API keys, and backup. All data stays on your device.
     </p>
   </header>
+
+  <div class="rounded-2xl border border-white/5 bg-surface-1 p-4">
+    <div class="flex items-center gap-2">
+      <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-accent/10 text-emerald-300">
+        <Icon name="check" size={16} />
+      </span>
+      <h2 class="text-sm font-semibold text-slate-200">Feedback</h2>
+    </div>
+    <p class="mt-2 text-sm leading-6 text-slate-400">
+      Tap feedback for every log. Both toggles save to this device and apply instantly.
+    </p>
+
+    <div class="mt-3 space-y-2">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={feedbackState.sound}
+        class="flex min-h-14 w-full items-center justify-between gap-3 rounded-xl border border-white/5 bg-surface-2 px-3 text-left transition-transform active:scale-[0.99]"
+        onclick={() => void toggleSound()}
+      >
+        <span class="min-w-0">
+          <span class="block text-sm font-medium text-slate-100">Sound</span>
+          <span class="mt-0.5 block text-[11px] text-slate-400">
+            {feedbackState.sound ? 'Click and completion chord on' : 'Muted'}
+          </span>
+        </span>
+        <span
+          class="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors {feedbackState.sound
+            ? 'bg-accent'
+            : 'bg-white/10'}"
+        >
+          <span
+            class="absolute h-5 w-5 rounded-full bg-white transition-transform duration-200 {feedbackState.sound
+              ? 'translate-x-6'
+              : 'translate-x-1'}"
+          ></span>
+        </span>
+      </button>
+
+      <button
+        type="button"
+        role="switch"
+        aria-checked={feedbackState.haptics}
+        class="flex min-h-14 w-full items-center justify-between gap-3 rounded-xl border border-white/5 bg-surface-2 px-3 text-left transition-transform active:scale-[0.99]"
+        onclick={() => void toggleHaptics()}
+      >
+        <span class="min-w-0">
+          <span class="block text-sm font-medium text-slate-100">Haptics</span>
+          <span class="mt-0.5 block text-[11px] text-slate-400">
+            {#if !hapticsSupported}
+              Not supported on this device
+            {:else if feedbackState.haptics}
+              Vibration pulse on
+            {:else}
+              Vibration off
+            {/if}
+          </span>
+        </span>
+        <span
+          class="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors {feedbackState.haptics
+            ? 'bg-accent'
+            : 'bg-white/10'}"
+        >
+          <span
+            class="absolute h-5 w-5 rounded-full bg-white transition-transform duration-200 {feedbackState.haptics
+              ? 'translate-x-6'
+              : 'translate-x-1'}"
+          ></span>
+        </span>
+      </button>
+    </div>
+
+    {#if feedbackError}
+      <p class="mt-3 rounded-lg bg-red-500/10 px-3 py-2 text-xs leading-5 text-red-300" role="alert">
+        {feedbackError}
+      </p>
+    {/if}
+  </div>
 
   <div class="rounded-2xl border border-white/5 bg-surface-1 p-5">
     <div class="flex items-center gap-2">

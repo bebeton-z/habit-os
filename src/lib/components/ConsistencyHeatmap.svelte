@@ -1,15 +1,18 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { DailyLog } from '../db/types';
+  import type { DailyLog, Habit } from '../db/types';
   import { addDaysToKey, formatDateKey, formatShortDateKey, parseDateKey, todayKey } from '../date';
+  import { habitLogStats } from '../habit-score';
   import { routineCompletion } from '../routine';
 
   let {
     logs,
+    habits = [],
     days = 90,
     onSelect
   }: {
     logs: DailyLog[];
+    habits?: Habit[];
     days?: number;
     onSelect: (dateKey: string) => void;
   } = $props();
@@ -30,14 +33,10 @@
 
   const LEVEL_LABELS = ['No data', 'Started', 'Partial', 'Strong', 'Complete'];
 
+  /** Share of logged habits that met their own type rules (counters use their target). */
   function habitRatio(log: DailyLog): number | null {
-    const values = Object.values(log.habits);
-    if (values.length === 0) return null;
-    let done = 0;
-    for (const value of values) {
-      if (typeof value === 'number' ? value > 0 : value === true) done += 1;
-    }
-    return done / values.length;
+    const stats = habitLogStats(habits, log.habits);
+    return stats.total === 0 ? null : stats.done / stats.total;
   }
 
   function routineRatio(log: DailyLog): number | null {

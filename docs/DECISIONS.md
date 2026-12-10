@@ -72,7 +72,7 @@ Append-only log of every technical decision made while building. Format: date | 
 
 ---
 
-*Next: M5 — Sensory feedback & polish.*
+*Next: M6 — 15-second Night Check-in.*
 
 ---
 
@@ -128,5 +128,21 @@ Append-only log of every technical decision made while building. Format: date | 
 | **Screen top inset** | `App.svelte` main lost its `safe-area-inset-top` padding; each screen section owns `pt-[calc(0.75rem_+_env(safe-area-inset-top))]` | One owner for the notch/status-bar inset avoids double padding and keeps card headers off the status bar. |
 | **Body actions** | `Add exercise` / `Create a superset` are `h-9 text-xs` single-row buttons; other check/edit targets stay >= 44 px | User-requested vertical compaction on Body; these are secondary creation actions, not primary logging targets. |
 | **Scope** | UI/state only: IndexedDB stays **v3**, no new settings keys, no new dependencies | Fixes a display bug and sync gap without touching stored data. |
+
+---
+
+## 2026-12-10 — M5: Sensory feedback & polish
+
+| Decision | Value | Reason |
+|---|---|---|
+| **Preference store** | `settings` keys `feedback.sound` / `feedback.haptics` (`boolean`, default `true`) | Reuses the flat `settings` store, so **no IndexedDB migration** (schema stays v3). A missing key means "on", which keeps existing installs behaving as before. |
+| **Preference module** | `src/lib/state/feedback.svelte.ts` (`feedbackState`, `isSoundEnabled`, `isHapticsEnabled`, `loadFeedbackPrefs`, setters) | One rune source of truth read by both the Settings UI and the plain `lib/feedback/*` helpers; no duplicated flags or storage listeners. Hydrated from `main.ts` after mount, so boot is not blocked. |
+| **AudioContext unlock** | `installAudioUnlock()` primes the context on the first `pointerdown` / `touchend` / `keydown`; `resume()` promises are caught; `visibilitychange` re-resumes | Chrome only allows starting audio inside a gesture. Priming on the first tap means the first logged action already plays, and catching the rejected resume promise removes the unhandled-rejection / autoplay warnings. The context is never constructed at module load. |
+| **Haptics gating** | `pulse()` returns early when haptics are off, when `navigator.vibrate` is absent, or before the first user gesture | Removes Chrome's blocked-`vibrate` console warning and makes the Settings toggle authoritative. Settings shows "Not supported on this device" when the API is missing. |
+| **Habit scoring helper** | New `src/lib/habit-score.ts`: `habitTargetValue`, `isHabitValueComplete`, `habitLogStats` | One target-aware rule for Today, the streak, the heatmap, and the day snapshot, replacing the duplicated truthiness checks. Counter habits count only at `value >= target`; unknown legacy ids fall back to truthiness so old logs still score. |
+| **Heatmap inputs** | `ConsistencyHeatmap` takes a `habits` prop; `bodyState` keeps the habit list (archived included) | Scoring historical days needs the target, which only the habit record holds. Archived habits are kept so old days still score correctly. |
+| **Animation audit** | No layout-animating transitions exist: list reordering uses `animate:flip`, drawers use `fly` / `fade`, skeletons use `animate-pulse`, presses use `active:scale-*`; a new `prefers-reduced-motion` block collapses every duration | Matches the transform/opacity rule with zero measured layout shift. The Settings switches animate the knob with `translate-x` only. |
+| **Known exception** | `ProgressRing` keeps `transition: stroke-dashoffset` | Paint-only on a 72 px SVG path (no reflow, no ancestor invalidation) and disabled under reduced motion. CSS has no `transform`-based equivalent for an arbitrary arc, and a masked/rotated rebuild risked visual regressions for no measurable gain. |
+| **M5 verification** | `svelte-check`: **0 errors / 0 warnings**; `npm run build` passes (PWA precache 12 entries); browser run: toggled Sound off → `feedback.sound = false` persisted in IndexedDB and survived a reload, toggled Haptics, tapped habits with a clean console (no autoplay/vibrate warnings), and a seeded counter habit with target 2 scored `1/2` as not complete and `2/2` as `Complete` | Type-check, production build, and end-to-end UI checks; Android phone steps are in `CHANGELOG.md`. |
 
 ---

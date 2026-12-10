@@ -21,6 +21,7 @@
     type RoutineSectionKey
   } from '../lib/state/body.svelte';
   import { todayKey, formatHeaderDateKey } from '../lib/date';
+  import { habitLogStats } from '../lib/habit-score';
   import { routineCompletion, stretchCompletion } from '../lib/routine';
   import type { RoutineBlock, StretchGroup } from '../lib/db/types';
 
@@ -130,14 +131,7 @@
   );
   const noteRoutineStats = $derived(routineCompletion(noteLog?.body.routine));
   const noteStretchStats = $derived(stretchCompletion(noteLog?.body.routine));
-  const noteHabitStats = $derived.by(() => {
-    const values = noteLog ? Object.values(noteLog.habits) : [];
-    let done = 0;
-    for (const value of values) {
-      if (typeof value === 'number' ? value > 0 : value === true) done += 1;
-    }
-    return { done, total: values.length };
-  });
+  const noteHabitStats = $derived(habitLogStats(bodyState.habits, noteLog?.habits));
   const noteMetrics = $derived.by(() => {
     const body = noteLog?.body;
     const optional = (value: string | number | undefined, suffix = ''): string =>
@@ -244,6 +238,7 @@
 
     <ConsistencyHeatmap
       logs={bodyState.logs}
+      habits={bodyState.habits}
       days={90}
       onSelect={openNoteModal}
     />

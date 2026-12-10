@@ -11,6 +11,7 @@ import type {
   DailyLog,
   DailyLogBody,
   DayTemplate,
+  Habit,
   RoutineBlock,
   StretchGroup,
   Weekday,
@@ -36,6 +37,8 @@ export interface BodyState {
   log: DailyLog | null;
   /** Every stored log, ascending by date (heatmap, trend, last weight). */
   logs: DailyLog[];
+  /** Habit definitions (including archived) so scoring knows counter targets. */
+  habits: Habit[];
   plan: WeeklyPlan;
   customExercises: Exercise[];
   loading: boolean;
@@ -46,6 +49,7 @@ export const bodyState = $state<BodyState>({
   dateKey: todayKey(),
   log: null,
   logs: [],
+  habits: [],
   plan: emptyWeeklyPlan(),
   customExercises: [],
   loading: true,
@@ -90,6 +94,7 @@ export async function loadBody(): Promise<void> {
     const logs = (await listDailyLogs()).sort((a, b) => a.date.localeCompare(b.date));
 
     bodyState.dateKey = dateKey;
+    bodyState.habits = habits;
     bodyState.plan = plan;
     bodyState.customExercises = customExercises;
     bodyState.logs = logs;

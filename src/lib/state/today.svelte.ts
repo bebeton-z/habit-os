@@ -6,6 +6,7 @@ import type { DailyLog, Habit, HabitSlot, HabitType } from '../db/types';
 import { addDaysToKey, todayKey } from '../date';
 import { playClick, playCompletionChord } from '../feedback/audio';
 import { pulse, pulseCompletion } from '../feedback/haptics';
+import { isHabitValueComplete } from '../habit-score';
 import { nextOrder } from '../habit-slots';
 
 export interface HabitDraft {
@@ -64,10 +65,7 @@ export function getHabitValue(habit: Habit): boolean | number {
 }
 
 export function isHabitComplete(habit: Habit): boolean {
-  const value = getHabitValue(habit);
-  if (habit.type === 'avoid') return value !== false;
-  if (habit.type === 'counter') return Number(value) >= Math.max(1, habit.target ?? 1);
-  return value === true;
+  return isHabitValueComplete(habit, getHabitValue(habit));
 }
 
 /**
@@ -92,10 +90,7 @@ function isDayComplete(): boolean {
 }
 
 function habitDoneOnDay(habit: Habit, log: DailyLog | undefined): boolean {
-  const value = log?.habits[habit.id];
-  if (habit.type === 'avoid') return value !== false;
-  if (habit.type === 'counter') return Number(value ?? 0) >= Math.max(1, habit.target ?? 1);
-  return value === true;
+  return isHabitValueComplete(habit, log?.habits[habit.id]);
 }
 
 function dayFullyComplete(activeHabits: Habit[], log: DailyLog | undefined): boolean {

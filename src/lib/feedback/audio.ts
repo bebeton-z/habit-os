@@ -1,31 +1,76 @@
 /**
  * Synthesized Web Audio feedback. No audio files, no external libraries.
- * The AudioContext is created lazily on the first user interaction and
- * every call degrades silently when audio is unavailable.
+ *
+ * The AudioContext is created inside the first real user gesture
+ * (`installAudioUnlock`), which is the only way to satisfy Chrome's autoplay
+ * policy without logging an "AudioContext was not allowed to start" warning.
+ * Every call degrades silently when audio is unavailable or muted.
  */
+import { isSoundEnabled } from '../state/feedback.svelte';
 
 type LegacyWindow = Window & { webkitAudioContext?: typeof AudioContext };
 
+const UNLOCK_EVENTS = ['pointerdown', 'touchend', 'keydown'] as const;
+
 let context: AudioContext | null = null;
+let unlockInstalled = false;
+
+function createContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  if (context) return context;
+
+  const Ctor = window.AudioContext ?? (window as LegacyWindow).webkitAudioContext;
+  if (!Ctor) return null;
+
+  try {
+    context = new Ctor();
+  } catch {
+    context = null;
+  }
+  return context;
+}
+
+/** Resumes a suspended context; rejects are swallowed so the console stays clean. */
+function resume(ctx: AudioContext): void {
+  if (ctx.state !== 'suspended') return;
+  void ctx.resume().catch(() => undefined);
+}
 
 function getContext(): AudioContext | null {
-  if (typeof window === 'undefined') return null;
+  const ctx = createContext();
+  if (ctx) resume(ctx);
+  return ctx;
+}
 
-  if (!context) {
-    const Ctor = window.AudioContext ?? (window as LegacyWindow).webkitAudioContext;
-    if (!Ctor) return null;
-    context = new Ctor();
+/**
+ * Warms up audio on the very first tap/keystroke (still a user gesture), so the
+ * first logged action already has a running context and plays without delay.
+ */
+export function installAudioUnlock(): void {
+  if (unlockInstalled || typeof window === 'undefined') return;
+  unlockInstalled = true;
+
+  const unlock = (): void => {
+    for (const event of UNLOCK_EVENTS) window.removeEventListener(event, unlock);
+    const ctx = createContext();
+    if (ctx) resume(ctx);
+  };
+
+  for (const event of UNLOCK_EVENTS) {
+    window.addEventListener(event, unlock, { passive: true });
   }
 
-  if (context.state === 'suspended') {
-    void context.resume();
-  }
-
-  return context;
+  // Chrome suspends the context when the PWA is backgrounded; resume on return.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (context) resume(context);
+  });
 }
 
 /** Short synthesized click for every logged action. */
 export function playClick(intensity = 1): void {
+  if (!isSoundEnabled()) return;
+
   try {
     const ctx = getContext();
     if (!ctx) return;
@@ -52,6 +97,8 @@ export function playClick(intensity = 1): void {
 
 /** Three-note harmonic chord when the whole day reaches 100%. */
 export function playCompletionChord(): void {
+  if (!isSoundEnabled()) return;
+
   try {
     const ctx = getContext();
     if (!ctx) return;
