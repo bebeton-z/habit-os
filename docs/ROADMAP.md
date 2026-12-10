@@ -67,6 +67,7 @@ The app must be genuinely useful after Phase A, and protected after Phase B.
 - [x] Top-right `Week (Mon–Sun)` drawer on Body edits the 7 templates anytime.
 - [x] `dailyLogs[date].body.routine` is cloned once from `weeklyPlan[weekday]` on first open, then stays independent.
 - [x] Editing today modifies only today; editing `weeklyPlan` affects only future uninitialized days.
+- [x] M4 follow-up (2026-12-10): editing today's weekday template also refreshes today's routine while nothing is checked off; a `Sync today from template` button covers checked days.
 - [x] Past days are read-only for exercises; `body.note` is editable on every date.
 - [x] Stretches support optional `Morning` / `Post-workout` / `Night` sub-groups, each checked off separately.
 
@@ -74,11 +75,13 @@ The app must be genuinely useful after Phase A, and protected after Phase B.
 - [x] Contextual single check-in card by time of day: Morning (Sleep `6h`–`9h` + `±0.5h`, Heavy/Normal/Refreshed), Afternoon (Energy & Focus `1–10`), Night (Stress `1–10` + direct decimal Weight `kg` with last weight as subtle reference).
 - [x] Card collapses to a summary line once answered; expandable `All Biometrics` section exposes every field.
 - [x] Bottom: 90-day GitHub-style consistency heatmap; tapping a square opens that date's read-only snapshot + editable note.
+- [x] M4 follow-up (2026-12-10): heatmap header stays static, the 13-week grid scrolls horizontally and auto-scrolls to today; Body actions compact; screen headers respect the top safe area.
 - [x] Inline SVG 7-day moving-average weight curve (sparse-data safe). No anatomical silhouette SVG.
 
 **Today screen**
 - [x] Daily streak counter pill next to the progress ring.
 - [x] Linked `Workout` and `Stretches` cards navigate to Body and auto-complete when all items in that block are checked.
+- [x] M4 follow-up (2026-12-10): `Workout` counts only `workout` blocks; stretches never inflate it.
 
 **Definition of done**
 - [x] `svelte-check` 0 errors, `npm run build` passes, no console errors.

@@ -51,7 +51,8 @@ function cloneBlock(block: RoutineBlock, checked: boolean): RoutineBlock {
   return next;
 }
 
-function cloneBlocks(blocks: RoutineBlock[]): RoutineBlock[] {
+/** Deep-copies blocks with fresh, all-false check maps (used for daily copies). */
+export function cloneBlocks(blocks: RoutineBlock[]): RoutineBlock[] {
   return blocks.map((block) => cloneBlock(block, true));
 }
 
@@ -147,6 +148,14 @@ export function routineCompletion(routine: DayTemplate | undefined): {
   };
 }
 
+/** Blocks in the `workout` section only; stretches are counted separately. */
+export function workoutCompletion(routine: DayTemplate | undefined): {
+  done: number;
+  total: number;
+} {
+  return sectionCompletion(routine?.workout ?? []);
+}
+
 export function stretchCompletion(routine: DayTemplate | undefined): {
   done: number;
   total: number;
@@ -163,6 +172,41 @@ export function hasRoutineContent(template: DayTemplate): boolean {
   return (
     template.workout.length > 0 ||
     STRETCH_ORDER.some((group) => template.stretches[group].length > 0)
+  );
+}
+
+/** True when at least one item in these blocks is checked. */
+export function sectionHasChecked(blocks: RoutineBlock[]): boolean {
+  return blocks.some((block) =>
+    block.items.some((item) => block.checked?.[item.itemId] === true)
+  );
+}
+
+function blockSignature(block: RoutineBlock): string {
+  const items = block.items.map((item) =>
+    [
+      item.itemId,
+      item.name,
+      item.sets,
+      item.reps ?? '',
+      item.durationSec ?? '',
+      item.restSec,
+      item.weightKg ?? ''
+    ].join('|')
+  );
+  return [block.blockId, block.kind, ...items].join('~');
+}
+
+function blocksSignature(blocks: RoutineBlock[]): string {
+  return blocks.map(blockSignature).join(';');
+}
+
+/** Compares two routines ignoring per-item `checked` state. */
+export function routinesDiffer(a: DayTemplate | undefined, b: DayTemplate | undefined): boolean {
+  if (!a || !b) return false;
+  if (blocksSignature(a.workout) !== blocksSignature(b.workout)) return true;
+  return STRETCH_ORDER.some(
+    (group) => blocksSignature(a.stretches[group]) !== blocksSignature(b.stretches[group])
   );
 }
 

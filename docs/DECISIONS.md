@@ -118,3 +118,15 @@ Append-only log of every technical decision made while building. Format: date | 
 | **M4 verification** | `svelte-check`: **0 errors / 0 warnings**; `npm run build` passes (PWA precache 12 entries); manual dev-browser run created a habit, added a single block and a 3-item superset, created a custom exercise, checked off blocks, saw Today auto-complete, edited a Friday template (persisted across reload), saved a dated Physique Goal, logged weight (curve + heatmap updated), and saved a dated note that survived reload; console clean apart from Chrome's expected `navigator.vibrate` gesture warning in automated clicks | Type-check, production build, and end-to-end UI checks; Android phone steps are in `CHANGELOG.md`. |
 
 ---
+## 2026-12-10 - M4 follow-up: Android test fixes
+
+| Decision | Value | Reason |
+|---|---|---|
+| **Workout count** | Added `workoutCompletion()` to `lib/routine.ts` (section completion of `workout` only); the Today card uses it instead of whole-routine `routineCompletion` | Whole-routine totals made stretches count toward `Workout` (2/2 with zero workouts done). `routineCompletion` stays for the overall heatmap/note score. |
+| **Template -> today sync** | `updatePlanBlocks` also writes the edited section into today when the weekday is today and that section has no item checked; `syncTodayFromTemplate` replaces today's routine from the template | Matches the user's mental model (fix today's template, see it now) without ever discarding checked work. The drawer shows a `Sync today from template` button whenever `routinesDiffer` reports drift (ignores `checked`). |
+| **Heatmap scroll** | Header and legend stay outside an `overflow-x-auto` wrapper (`w-max` grid); `onMount` sets `scrollLeft = scrollWidth` | 13 weeks cannot fit 390 px without sub-44 px cells; scrolling keeps 24 px cells and lands on today. |
+| **Screen top inset** | `App.svelte` main lost its `safe-area-inset-top` padding; each screen section owns `pt-[calc(0.75rem_+_env(safe-area-inset-top))]` | One owner for the notch/status-bar inset avoids double padding and keeps card headers off the status bar. |
+| **Body actions** | `Add exercise` / `Create a superset` are `h-9 text-xs` single-row buttons; other check/edit targets stay >= 44 px | User-requested vertical compaction on Body; these are secondary creation actions, not primary logging targets. |
+| **Scope** | UI/state only: IndexedDB stays **v3**, no new settings keys, no new dependencies | Fixes a display bug and sync gap without touching stored data. |
+
+---

@@ -146,3 +146,31 @@ Per-habit `goalTag` and the M3 filter are retired.
 
 Verified: toggling a habit in Chrome writes successfully with a clean console, survives reload, and `svelte-check`/`npm run build` pass. Callers may keep passing rune state directly; no schema change.
 
+
+## Fix - M4 Android test fixes (2026-12-10)
+
+| File | Change |
+|---|---|
+| `src/lib/routine.ts` | Added `workoutCompletion`, `sectionHasChecked`, `routineHasChecked`, `routinesDiffer`; exported `cloneBlocks`. |
+| `src/screens/Today.svelte` | `Workout` card now counts only `workout` blocks; top safe-area padding. |
+| `src/lib/state/body.svelte.ts` | `updatePlanBlocks` re-syncs today's edited section while unchecked; new `syncTodayFromTemplate`. |
+| `src/lib/components/WeekDrawer.svelte` | `todayRoutine` / `onSyncToday` props plus a `Sync today from template` banner when today drifted. |
+| `src/lib/components/ConsistencyHeatmap.svelte` | Static header; horizontally scrollable 13-week grid auto-scrolled to today on mount. |
+| `src/lib/components/RoutineSection.svelte` | Compact `h-9 text-xs` add/superset actions. |
+| `src/screens/Body.svelte`, `Chats.svelte`, `Settings.svelte`, `src/App.svelte` | Header ownership of `env(safe-area-inset-top)`; main no longer adds it. |
+
+### Data / schema
+
+- IndexedDB **v3** unchanged; no migration, no new settings keys.
+
+### Known limitations
+
+- Auto-sync applies per edited section only; other sections keep today's edits until `Sync today from template` is used.
+- The sync banner appears whenever structure differs from the template, including weight/sets edits made on today.
+
+### Manual verification on Android (Chrome, installed PWA)
+
+1. Check stretches only; confirm Today's `Workout` card stays `0/N` and `Stretches` reflects them.
+2. Open Body -> Weekly plan on today's weekday, add an exercise to the workout template with nothing checked today; close and confirm Today/Body show it immediately. Check a block, edit the template again, and confirm the `Sync today from template` button appears and copying resets checks.
+3. Heatmap: the title/date range stay fixed and the grid scrolls sideways, starting at today.
+4. Body: add/superset buttons fit one compact row; no title collides with the Android status bar on any tab.

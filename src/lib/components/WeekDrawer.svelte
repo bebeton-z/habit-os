@@ -1,11 +1,12 @@
 <script lang="ts">
   import type { Exercise } from '../data/exercises';
-  import type { RoutineBlock, Weekday, WeeklyPlan } from '../db/types';
+  import type { DayTemplate, RoutineBlock, Weekday, WeeklyPlan } from '../db/types';
   import { WEEKDAYS, WEEKDAY_SHORT_LABELS, todayKey, weekdayOfKey } from '../date';
   import {
     STRETCH_LABELS,
     STRETCH_ORDER,
-    countTemplateBlocks
+    countTemplateBlocks,
+    routinesDiffer
   } from '../routine';
   import type { CustomExerciseDraft, RoutineSectionKey } from '../state/body.svelte';
   import Icon from './Icon.svelte';
@@ -14,13 +15,17 @@
   let {
     open = false,
     plan,
+    todayRoutine = undefined,
     customExercises,
     onClose,
     onUpdateBlocks,
+    onSyncToday,
     onCreateCustom
   }: {
     open?: boolean;
     plan: WeeklyPlan;
+    /** Today's independent routine copy, used to detect template drift. */
+    todayRoutine?: DayTemplate | undefined;
     customExercises: Exercise[];
     onClose: () => void;
     onUpdateBlocks: (
@@ -28,6 +33,7 @@
       section: RoutineSectionKey,
       blocks: RoutineBlock[]
     ) => void;
+    onSyncToday?: () => void;
     onCreateCustom: (draft: CustomExerciseDraft) => Promise<Exercise>;
   } = $props();
 
@@ -49,6 +55,10 @@
   const template = $derived(plan[selected]);
   const selectedLabel = $derived(
     WEEKDAYS.includes(selected) ? WEEKDAY_SHORT_LABELS[selected] : selected
+  );
+  const editingToday = $derived(selected === weekdayOfKey(todayKey()));
+  const todayDiffers = $derived(
+    editingToday && todayRoutine !== undefined && routinesDiffer(todayRoutine, template)
   );
 
   function update(section: RoutineSectionKey, blocks: RoutineBlock[]): void {
@@ -74,7 +84,7 @@
         <div class="min-w-0">
           <h2 class="text-base font-semibold text-slate-100">Week (Mon–Sun)</h2>
           <p class="mt-0.5 text-[11px] text-slate-500">
-            Templates apply to future days only. Today and past days keep their own copy.
+            Today updates from its template until you check a block off. Other days apply once.
           </p>
         </div>
         <button
@@ -107,6 +117,23 @@
 
       <div class="mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6 pt-2">
         <h3 class="px-1 text-sm font-semibold text-slate-200">{selectedLabel} template</h3>
+
+        {#if todayDiffers && onSyncToday}
+          <div class="mt-2 rounded-xl border border-amber-400/25 bg-amber-400/10 p-2.5">
+            <p class="text-[11px] leading-4 text-amber-100/90">
+              Today's routine differs from this template. You can copy the template over it, or keep
+              today's edits.
+            </p>
+            <button
+              type="button"
+              class="mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-amber-400/15 text-xs font-semibold text-amber-200 transition-transform active:scale-[0.98]"
+              onclick={onSyncToday}
+            >
+              <Icon name="refresh" size={14} />
+              Sync today from template
+            </button>
+          </div>
+        {/if}
 
         <div class="mt-3 rounded-2xl border border-white/5 bg-surface-1 p-3">
           <RoutineSection

@@ -13,6 +13,7 @@
     setBodyFields,
     updateDayBlocks,
     updatePlanBlocks,
+    syncTodayFromTemplate,
     toggleDayBlock,
     saveDayNote,
     lastWeightBefore,
@@ -152,8 +153,8 @@
   });
 </script>
 
-<section class="space-y-4">
-  <header class="flex items-center justify-between gap-3 pt-2">
+<section class="space-y-4 pt-[calc(0.75rem_+_env(safe-area-inset-top))]">
+  <header class="flex items-center justify-between gap-3">
     <div class="min-w-0">
       <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-400">Body</p>
       <h1 class="mt-1 text-2xl font-semibold tracking-tight text-slate-50 truncate">
@@ -254,9 +255,11 @@
 <WeekDrawer
   open={weekDrawerOpen}
   plan={bodyState.plan}
+  todayRoutine={routine}
   customExercises={bodyState.customExercises}
   onClose={() => (weekDrawerOpen = false)}
   onUpdateBlocks={handlePlanUpdate}
+  onSyncToday={syncTodayFromTemplate}
   onCreateCustom={createCustomExercise}
 />
 

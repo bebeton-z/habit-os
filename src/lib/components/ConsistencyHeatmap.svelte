@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import type { DailyLog } from '../db/types';
   import { addDaysToKey, formatDateKey, formatShortDateKey, parseDateKey, todayKey } from '../date';
   import { routineCompletion } from '../routine';
@@ -103,6 +104,16 @@
   });
 
   const activeDays = $derived(cells.filter((cell) => cell !== null && cell.score > 0).length);
+
+  let scrollEl = $state<HTMLDivElement | null>(null);
+
+  function scrollToToday(): void {
+    if (scrollEl) scrollEl.scrollLeft = scrollEl.scrollWidth;
+  }
+
+  onMount(() => {
+    scrollToToday();
+  });
 </script>
 
 <section class="rounded-2xl border border-white/5 bg-surface-1 p-3">
@@ -114,8 +125,11 @@
     {formatShortDateKey(start)} – {formatShortDateKey(today)} · tap any square for that day
   </p>
 
-  <div class="mt-3 flex justify-center">
-    <div class="flex gap-1">
+  <div
+    bind:this={scrollEl}
+    class="-mx-1 mt-3 overflow-x-auto overscroll-x-contain px-1 pb-1"
+  >
+    <div class="flex w-max gap-1">
       {#each weeks as week, weekIndex (weekIndex)}
         <div class="flex flex-col gap-1">
           {#each week as cell, dayIndex (dayIndex)}

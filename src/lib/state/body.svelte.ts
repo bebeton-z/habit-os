@@ -17,10 +17,16 @@ import type {
   WeeklyPlan
 } from '../db/types';
 import type { Exercise, ExerciseCategory } from '../data/exercises';
-import { todayKey } from '../date';
+import { todayKey, weekdayOfKey } from '../date';
 import { playClick } from '../feedback/audio';
 import { pulse } from '../feedback/haptics';
-import { emptyWeeklyPlan, ensuredChecked } from '../routine';
+import {
+  cloneBlocks,
+  cloneTemplateForDay,
+  emptyWeeklyPlan,
+  ensuredChecked,
+  sectionHasChecked
+} from '../routine';
 
 /** `workout` plus the three stretch sub-groups. */
 export type RoutineSectionKey = 'workout' | StretchGroup;
@@ -160,6 +166,32 @@ export function updatePlanBlocks(
   playClick();
   pulse();
   persistPlan();
+
+  // Keep today in sync when the edited weekday is today and that section has
+  // nothing checked off yet, so template edits are visible immediately.
+  const routine = bodyState.log?.body.routine;
+  if (
+    routine &&
+    bodyState.log?.date === todayKey() &&
+    weekday === weekdayOfKey(todayKey()) &&
+    !sectionHasChecked(blocksFor(routine, section))
+  ) {
+    setBlocks(routine, section, cloneBlocks(blocks));
+    persistLog();
+  }
+}
+
+/** Replaces today's routine with a fresh copy of today's weekday template. */
+export function syncTodayFromTemplate(): void {
+  const log = bodyState.log;
+  if (!log) return;
+  log.body = {
+    ...log.body,
+    routine: cloneTemplateForDay(bodyState.plan[weekdayOfKey(log.date)])
+  };
+  playClick();
+  pulse();
+  persistLog();
 }
 
 export async function createCustomExercise(draft: CustomExerciseDraft): Promise<Exercise> {

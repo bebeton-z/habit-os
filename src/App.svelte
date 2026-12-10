@@ -21,7 +21,7 @@
 
 <div class="min-h-dvh bg-surface-0">
   <main
-    class="mx-auto w-full max-w-md px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))]"
+    class="mx-auto w-full max-w-md px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-0"
   >
     {#if appState.screen === 'today'}
       <Today />

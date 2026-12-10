@@ -10,7 +10,7 @@
   import { formatHeaderDateKey, todayKey } from '../lib/date';
   import { SLOT_LABELS, SLOT_ORDER, slotForHour } from '../lib/habit-slots';
   import { completion, loadToday, todayState } from '../lib/state/today.svelte';
-  import { routineCompletion, stretchCompletion } from '../lib/routine';
+  import { workoutCompletion, stretchCompletion } from '../lib/routine';
   import { appState, goTo } from '../lib/state/app.svelte';
 
   const SLOT_GROUPS: { slot: HabitSlot; label: string }[] = SLOT_ORDER.map((slot) => ({
@@ -35,13 +35,13 @@
     })).filter((group) => group.habits.length > 0)
   );
 
-  const workoutCompletion = $derived(
-    todayState.log ? routineCompletion(todayState.log.body.routine) : { done: 0, total: 0 }
+  const workoutCompletionData = $derived(
+    todayState.log ? workoutCompletion(todayState.log.body.routine) : { done: 0, total: 0 }
   );
   const stretchCompletionData = $derived(
     todayState.log ? stretchCompletion(todayState.log.body.routine) : { done: 0, total: 0 }
   );
-  const workoutDone = $derived(workoutCompletion.done === workoutCompletion.total && workoutCompletion.total > 0);
+  const workoutDone = $derived(workoutCompletionData.done === workoutCompletionData.total && workoutCompletionData.total > 0);
   const stretchDone = $derived(stretchCompletionData.done === stretchCompletionData.total && stretchCompletionData.total > 0);
 
   onMount(() => {
@@ -70,7 +70,7 @@
   }
 </script>
 
-<section class="space-y-4 pb-10">
+<section class="space-y-4 pb-10 pt-[calc(0.75rem_+_env(safe-area-inset-top))]">
   <header
     class="flex items-center justify-between gap-4 rounded-2xl border border-white/5 bg-surface-1 p-4"
   >
@@ -152,7 +152,7 @@
         type="button"
         class="flex items-center gap-3 rounded-2xl border border-amber-400/20 bg-amber-400/5 px-3 py-3 transition-transform active:scale-[0.99]"
         onclick={navigateToBody}
-        aria-label={`Workout: ${workoutCompletion.done}/${workoutCompletion.total} blocks complete`}
+        aria-label={`Workout: ${workoutCompletionData.done}/${workoutCompletionData.total} blocks complete`}
       >
         <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 text-amber-300">
           <Icon name="dumbbell" size={20} />
@@ -160,14 +160,14 @@
         <div class="min-w-0 flex-1">
           <p class="flex items-center gap-1.5">
             <span class="text-sm font-medium text-slate-100">Workout</span>
-            {#if workoutCompletion.total > 0}
+            {#if workoutCompletionData.total > 0}
               <span class="text-[11px] tabular-nums text-slate-400">
-                {workoutCompletion.done}/{workoutCompletion.total}
+                {workoutCompletionData.done}/{workoutCompletionData.total}
               </span>
             {/if}
           </p>
           <p class="mt-0.5 truncate text-xs text-slate-400">
-            {workoutDone ? 'All blocks completed' : workoutCompletion.total === 0 ? 'No workout scheduled' : 'Tap to view and log'}
+            {workoutDone ? 'All blocks completed' : workoutCompletionData.total === 0 ? 'No workout scheduled' : 'Tap to view and log'}
           </p>
         </div>
         <span class="shrink-0 flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide {workoutDone ? 'bg-emerald-400/15 text-emerald-300' : 'bg-white/5 text-slate-400'}">

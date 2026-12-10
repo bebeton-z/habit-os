@@ -93,8 +93,8 @@
   }
 </script>
 
-<section class="space-y-4">
-  <header class="pt-2">
+<section class="space-y-4 pt-[calc(0.75rem_+_env(safe-area-inset-top))]">
+  <header>
     <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">
       Preferences
     </p>

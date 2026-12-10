@@ -364,18 +364,18 @@
     <div class="mt-2 flex gap-2">
       <button
         type="button"
-        class="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-surface-2 px-2 text-xs font-medium text-slate-200 transition-transform active:scale-[0.98]"
+        class="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-surface-2 px-2 text-xs font-medium text-slate-200 transition-transform active:scale-[0.98]"
         onclick={() => openPicker('single')}
       >
-        <Icon name="plus" size={16} />
+        <Icon name="plus" size={15} />
         Add exercise
       </button>
       <button
         type="button"
-        class="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-400/10 px-2 text-xs font-semibold text-amber-200 transition-transform active:scale-[0.98]"
+        class="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-400/10 px-2 text-xs font-semibold text-amber-200 transition-transform active:scale-[0.98]"
         onclick={() => openPicker('superset')}
       >
-        <Icon name="plus" size={16} />
+        <Icon name="plus" size={15} />
         Create a superset
       </button>
     </div>
