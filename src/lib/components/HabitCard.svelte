@@ -62,11 +62,6 @@
           <span class="font-semibold text-emerald-300">{count}</span>
           <span class="text-slate-500"> / {target}</span>
         </span>
-        {#if habit.goalTag}
-          <span class="truncate rounded-full bg-white/5 px-1.5 py-0.5 text-[10px] text-slate-400">
-            {habit.goalTag}
-          </span>
-        {/if}
       </p>
     </div>
 
@@ -147,9 +142,6 @@
 
     <span class="min-w-0 flex-1">
       <span class="block truncate text-sm font-medium text-slate-100">{habit.name}</span>
-      {#if habit.goalTag}
-        <span class="mt-0.5 block text-[11px] text-slate-500">{habit.goalTag}</span>
-      {/if}
     </span>
   </button>
 {/if}

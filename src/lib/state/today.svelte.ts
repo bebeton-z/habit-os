@@ -1,19 +1,18 @@
-import { ensureDailyLog, saveDailyLog } from '../db/dailyLogs';
+import { ensureDailyRoutine, listDailyLogs, saveDailyLog } from '../db/dailyLogs';
 import { listHabits, saveHabit, saveHabits, setHabitActive, sortHabits } from '../db/habits';
+import { getWeeklyPlan } from '../db/plan';
 import { getSetting, setSetting } from '../db/settings';
 import type { DailyLog, Habit, HabitSlot, HabitType } from '../db/types';
-import { todayKey } from '../date';
+import { addDaysToKey, todayKey } from '../date';
 import { playClick, playCompletionChord } from '../feedback/audio';
 import { pulse, pulseCompletion } from '../feedback/haptics';
 import { nextOrder } from '../habit-slots';
-import { syncGoalTags } from './filter.svelte';
 
 export interface HabitDraft {
   name: string;
   type: HabitType;
   target?: number;
   slot: HabitSlot;
-  goalTag?: string;
 }
 
 export interface TodayState {
@@ -24,7 +23,12 @@ export interface TodayState {
   error: string | null;
   /** Whether the 100% chord already fired for `dateKey`. */
   celebrated: boolean;
+  /** Every stored log, ascending by date (streak computation). */
+  logs: DailyLog[];
+  /** Consecutive fully completed days (today counts once complete). */
+  streak: number;
 }
+
 
 export const todayState = $state<TodayState>({
   dateKey: todayKey(),
@@ -32,7 +36,9 @@ export const todayState = $state<TodayState>({
   log: null,
   loading: true,
   error: null,
-  celebrated: false
+  celebrated: false,
+  logs: [],
+  streak: 0
 });
 
 function errorMessage(cause: unknown): string {
@@ -85,6 +91,40 @@ function isDayComplete(): boolean {
   return total > 0 && done === total;
 }
 
+function habitDoneOnDay(habit: Habit, log: DailyLog | undefined): boolean {
+  const value = log?.habits[habit.id];
+  if (habit.type === 'avoid') return value !== false;
+  if (habit.type === 'counter') return Number(value ?? 0) >= Math.max(1, habit.target ?? 1);
+  return value === true;
+}
+
+function dayFullyComplete(activeHabits: Habit[], log: DailyLog | undefined): boolean {
+  if (!log || activeHabits.length === 0) return false;
+  return activeHabits.every((habit) => habitDoneOnDay(habit, log));
+}
+
+/**
+ * Consecutive days with 100% of the active habit set. If today is still
+ * incomplete the streak is counted through yesterday, so it does not drop to
+ * zero during the day.
+ */
+export function computeStreak(habits: Habit[], logs: DailyLog[], today: string): number {
+  const activeHabits = habits.filter((habit) => habit.active);
+  if (activeHabits.length === 0) return 0;
+
+  const byDate = new Map(logs.map((log) => [log.date, log]));
+  let cursor = today;
+  if (!dayFullyComplete(activeHabits, byDate.get(cursor))) cursor = addDaysToKey(cursor, -1);
+
+  let streak = 0;
+  while (dayFullyComplete(activeHabits, byDate.get(cursor))) {
+    streak += 1;
+    cursor = addDaysToKey(cursor, -1);
+    if (streak > 10000) break;
+  }
+  return streak;
+}
+
 /** Loads (or creates) today's log and the habit list. Safe to call repeatedly. */
 export async function loadToday(): Promise<void> {
   const dateKey = todayKey();
@@ -94,14 +134,17 @@ export async function loadToday(): Promise<void> {
   try {
     const allHabits = await listHabits();
     const activeHabits = allHabits.filter((habit) => habit.active);
-    const log = await ensureDailyLog(dateKey, activeHabits);
+    const plan = await getWeeklyPlan();
+    const log = await ensureDailyRoutine(dateKey, plan, activeHabits);
     const celebrated = (await getSetting<boolean>(celebrationKey(dateKey))) ?? false;
+    const logs = await listDailyLogs();
 
     todayState.dateKey = dateKey;
     todayState.allHabits = allHabits;
     todayState.log = log;
     todayState.celebrated = celebrated;
-    syncGoalTags(allHabits);
+    todayState.logs = logs;
+    todayState.streak = computeStreak(allHabits, logs, dateKey);
   } catch (cause) {
     todayState.error = errorMessage(cause);
   } finally {
@@ -112,6 +155,14 @@ export async function loadToday(): Promise<void> {
 function persistLog(): void {
   const log = todayState.log;
   if (!log) return;
+  const index = todayState.logs.findIndex((entry) => entry.date === log.date);
+  if (index >= 0) todayState.logs[index] = log;
+  else todayState.logs = [...todayState.logs, log].sort((a, b) => a.date.localeCompare(b.date));
+  todayState.streak = computeStreak(
+    todayState.allHabits,
+    todayState.logs,
+    todayState.dateKey
+  );
   void saveDailyLog(snapshotLog(log)).catch((cause: unknown) => {
     todayState.error = errorMessage(cause);
   });
@@ -167,7 +218,6 @@ export function toggleRelapse(habit: Habit): void {
 
 async function refreshHabits(): Promise<void> {
   todayState.allHabits = await listHabits();
-  syncGoalTags(todayState.allHabits);
 }
 
 export async function createHabit(draft: HabitDraft): Promise<void> {
@@ -177,7 +227,6 @@ export async function createHabit(draft: HabitDraft): Promise<void> {
     type: draft.type,
     target: draft.type === 'counter' ? Math.max(1, Math.round(draft.target ?? 1)) : undefined,
     slot: draft.slot,
-    goalTag: draft.goalTag?.trim() || undefined,
     active: true,
     order: nextOrder(todayState.allHabits, draft.slot)
   };
@@ -196,7 +245,6 @@ export async function updateHabit(habit: Habit, draft: HabitDraft): Promise<void
     type: draft.type,
     target: draft.type === 'counter' ? Math.max(1, Math.round(draft.target ?? 1)) : undefined,
     slot: draft.slot,
-    goalTag: draft.goalTag?.trim() || undefined,
     order: slotChanged
       ? nextOrder(
           todayState.allHabits.filter((entry) => entry.id !== habit.id),

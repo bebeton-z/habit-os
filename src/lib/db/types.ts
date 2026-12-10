@@ -10,8 +10,6 @@ export interface Habit {
   /** Required for `counter` habits; ignored for the other types. */
   target?: number;
   slot: HabitSlot;
-  /** Freeform phase tag created by the user (e.g. "cut", "bulk"). */
-  goalTag?: string;
   /** Archived habits keep `active: false`; data is never deleted. */
   active: boolean;
   /** Manual order inside the habit's time slot (ascending). */
@@ -19,6 +17,50 @@ export interface Habit {
 }
 
 export type WakeState = 'heavy' | 'normal' | 'refreshed';
+
+export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+
+/** Fixed stretch sub-groups; each group is its own checkable list. */
+export type StretchGroup = 'morning' | 'postWorkout' | 'night';
+
+export type RoutineBlockKind = 'single' | 'superset';
+
+export interface ExerciseItem {
+  itemId: string;
+  /** Links to the bundled or custom exercise catalog; custom entries may omit it. */
+  exerciseId?: string;
+  name: string;
+  sets: number;
+  /** Rep-based work. */
+  reps?: number;
+  /** Timed work. */
+  durationSec?: number;
+  restSec: number;
+  weightKg?: number;
+}
+
+export interface RoutineBlock {
+  blockId: string;
+  kind: RoutineBlockKind;
+  /** A `superset` block holds 2+ items; a `single` block normally holds one. */
+  items: ExerciseItem[];
+  /** Check-off map, only used inside a daily log clone. */
+  checked?: Record<string, boolean>;
+}
+
+export interface StretchGroups {
+  morning: RoutineBlock[];
+  postWorkout: RoutineBlock[];
+  night: RoutineBlock[];
+}
+
+/** A weekday template (and the shape of a cloned daily routine). */
+export interface DayTemplate {
+  workout: RoutineBlock[];
+  stretches: StretchGroups;
+}
+
+export type WeeklyPlan = Record<Weekday, DayTemplate>;
 
 export interface DailyLogBody {
   /** 1–10 */
@@ -31,6 +73,10 @@ export interface DailyLogBody {
   wakeState?: WakeState;
   /** Always stored in kilograms. */
   weight?: number;
+  /** Lazy one-time clone of the weekday template; independent afterwards. */
+  routine?: DayTemplate;
+  /** Freeform note, editable on any date. */
+  note?: string;
 }
 
 export interface DailyLog {
@@ -39,6 +85,17 @@ export interface DailyLog {
   /** `avoid` habits default to `true`; `check` to `false`; `counter` to `0`. */
   habits: Record<string, boolean | number>;
   body: DailyLogBody;
+}
+
+export type GoalKind = 'physique' | 'general';
+
+export interface GoalEntry {
+  goalId: string;
+  kind: GoalKind;
+  text: string;
+  /** Local date key `YYYY-MM-DD`. */
+  effectiveFrom: string;
+  createdAt: number;
 }
 
 export type ThreadType = 'habits' | 'body' | 'weekly_brief';

@@ -50,7 +50,6 @@
   let type = $state<HabitType>('check');
   let target = $state(1);
   let slot = $state<HabitSlot>('any');
-  let goalTag = $state('');
 
   const activeHabits = $derived(sortHabits(todayState.allHabits.filter((habit) => habit.active)));
   const archivedHabits = $derived(
@@ -83,7 +82,6 @@
     type = 'check';
     target = 1;
     slot = 'any';
-    goalTag = '';
     formError = null;
     view = 'form';
   }
@@ -94,7 +92,6 @@
     type = habit.type;
     target = Math.max(1, habit.target ?? 1);
     slot = habit.slot;
-    goalTag = habit.goalTag ?? '';
     formError = null;
     view = 'form';
   }
@@ -114,8 +111,7 @@
       name: name.trim(),
       type,
       target: type === 'counter' ? target : undefined,
-      slot,
-      goalTag: goalTag.trim() || undefined
+      slot
     };
 
     try {
@@ -206,13 +202,6 @@
                     {TYPE_LABELS[habit.type]} · {SLOT_LABELS[habit.slot]}{#if habit.type === 'counter'}
                       · target {habit.target ?? 1}{/if}
                   </p>
-                  {#if habit.goalTag}
-                    <span
-                      class="mt-1 inline-block rounded-full bg-white/5 px-2 py-0.5 text-[10px] text-slate-300"
-                    >
-                      {habit.goalTag}
-                    </span>
-                  {/if}
                 </div>
 
                 <div class="mt-2 flex items-center gap-1.5">
@@ -374,20 +363,6 @@
               {/each}
             </div>
           </fieldset>
-
-          <label class="block">
-            <span class="text-xs font-medium text-slate-400">
-              Goal tag <span class="text-slate-500">(optional)</span>
-            </span>
-            <input
-              class="mt-1.5 h-12 w-full rounded-xl border border-white/10 bg-surface-2 px-3 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-accent/60"
-              type="text"
-              bind:value={goalTag}
-              maxlength={24}
-              autocomplete="off"
-              placeholder="e.g. cut, study"
-            />
-          </label>
 
           {#if formError}
             <p class="rounded-xl bg-red-500/10 px-3 py-2 text-xs text-red-300" role="alert">

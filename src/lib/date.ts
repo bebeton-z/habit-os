@@ -3,7 +3,31 @@
  * never compute that string ad hoc elsewhere.
  */
 
+import type { Weekday } from './db/types';
+
 const DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export const WEEKDAYS: readonly Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+
+export const WEEKDAY_LABELS: Record<Weekday, string> = {
+  mon: 'Monday',
+  tue: 'Tuesday',
+  wed: 'Wednesday',
+  thu: 'Thursday',
+  fri: 'Friday',
+  sat: 'Saturday',
+  sun: 'Sunday'
+};
+
+export const WEEKDAY_SHORT_LABELS: Record<Weekday, string> = {
+  mon: 'Mon',
+  tue: 'Tue',
+  wed: 'Wed',
+  thu: 'Thu',
+  fri: 'Fri',
+  sat: 'Sat',
+  sun: 'Sun'
+};
 
 export function toDateKey(date: Date): string {
   const year = date.getFullYear();
@@ -41,6 +65,21 @@ export function addDaysToKey(key: string, days: number): string {
 export function startOfWeekKey(date: Date = new Date()): string {
   const mondayOffset = (date.getDay() + 6) % 7;
   return toDateKey(addDays(date, -mondayOffset));
+}
+
+/** Fixed weekday key for a local date key; `mon` is the first day. */
+export function weekdayOfKey(key: string): Weekday {
+  const weekday = WEEKDAYS[(parseDateKey(key).getDay() + 6) % 7];
+  if (!weekday) throw new Error(`Cannot resolve weekday for "${key}".`);
+  return weekday;
+}
+
+/** Compact label, e.g. "Dec 9". */
+export function formatShortDateKey(key: string, locale = 'en-US'): string {
+  return parseDateKey(key).toLocaleDateString(locale, {
+    month: 'short',
+    day: 'numeric'
+  });
 }
 
 export function isSameDay(a: Date, b: Date): boolean {

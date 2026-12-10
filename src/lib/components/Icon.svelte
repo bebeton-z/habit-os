@@ -16,7 +16,18 @@
     | 'close'
     | 'clock'
     | 'refresh'
-    | 'filter';
+    | 'filter'
+    | 'calendar'
+    | 'search'
+    | 'flame'
+    | 'trash'
+    | 'chevronDown'
+    | 'chevronUp'
+    | 'note'
+    | 'weight'
+    | 'dumbbell'
+    | 'stretch'
+    | 'timer';
 
   let {
     name,
@@ -79,6 +90,32 @@
     <path d="M12 7v5l3 2" />
   {:else if name === 'filter'}
     <path d="M4 5h16l-6 7v5l-4 2v-7L4 5Z" />
+  {:else if name === 'calendar'}
+    <rect x="3" y="5" width="18" height="16" rx="2" />
+    <path d="M8 3v4M16 3v4M3 10h18" />
+  {:else if name === 'search'}
+    <circle cx="11" cy="11" r="7" />
+    <path d="M20 20l-3.5-3.5" />
+  {:else if name === 'flame'}
+    <path d="M12 3c3 4 6 6 6 10a6 6 0 0 1-12 0c0-2 1-3.5 2-5 .5 1.5 1.5 2 2.5 2 1.5 0 2-1.5 1.5-7Z" />
+  {:else if name === 'trash'}
+    <path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6" />
+  {:else if name === 'chevronDown'}
+    <path d="M6 9l6 6 6-6" />
+  {:else if name === 'chevronUp'}
+    <path d="M6 15l6-6 6 6" />
+  {:else if name === 'note'}
+    <path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h4" />
+  {:else if name === 'weight'}
+    <path d="M4 5h16v14H4zM7 15h10M9 9h.01M15 9h.01M12 9h.01" />
+  {:else if name === 'dumbbell'}
+    <path d="M3 9v6M6 7v10M18 7v10M21 9v6M6 12h12" />
+  {:else if name === 'stretch'}
+    <circle cx="12" cy="4" r="2" />
+    <path d="M12 6v6M12 9l-4 3M12 9l4 3M12 12l-2 7M12 12l2 7" />
+  {:else if name === 'timer'}
+    <circle cx="12" cy="13" r="8" />
+    <path d="M12 13V9M9 2h6" />
   {:else}
     <path d="M20 12a8 8 0 1 1-2.34-5.66" />
     <path d="M20 4v5h-5" />

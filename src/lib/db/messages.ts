@@ -1,4 +1,5 @@
 import { getDB } from './index';
+import { toPlain } from './plain';
 import type { Message, MessageStatus } from './types';
 
 /** Messages of one thread, oldest first. */
@@ -15,7 +16,7 @@ export async function getMessage(messageId: string): Promise<Message | undefined
 
 export async function saveMessage(message: Message): Promise<void> {
   const db = await getDB();
-  await db.put('messages', message);
+  await db.put('messages', toPlain(message));
 }
 
 export async function updateMessageStatus(
@@ -26,11 +27,11 @@ export async function updateMessageStatus(
   const db = await getDB();
   const message = await db.get('messages', messageId);
   if (!message) return;
-  await db.put('messages', {
+  await db.put('messages', toPlain({
     ...message,
     status,
     retryCount: retryCount ?? message.retryCount
-  });
+  }));
 }
 
 /** Queued messages in FIFO order (used by the offline outbox). */

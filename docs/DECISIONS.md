@@ -72,7 +72,7 @@ Append-only log of every technical decision made while building. Format: date | 
 
 ---
 
-*Next: M4 — Body screen, exercise catalog & routines.*
+*Next: M5 — Sensory feedback & polish.*
 
 ---
 
@@ -94,5 +94,27 @@ Append-only log of every technical decision made while building. Format: date | 
 | **Schema** | IndexedDB **v3**: `settings` keys `weeklyPlan`, `goalHistory`, `customExercises`; `dailyLogs.body` gains `routine` + `note`; habit `goalTag` ignored/purged | Uses existing stores where possible (no new object stores needed) but still a versioned migration, so the upgrade is explicit and reversible in code. |
 | **Copy & deps** | All new UI strings strictly English; no new dependencies | Follows AGENTS.md; catalog is hand-written TS, charts stay hand-written SVG. |
 | **Scope** | Documentation only in this step; implementation starts at M4 | User requested the spec be locked before coding. |
+
+---
+
+## 2026-12-10 — M4: Implementation (Body, catalog, routines)
+
+| Decision | Value | Reason |
+|---|---|---|
+| **Storage location** | `weeklyPlan`, `goalHistory`, and `customExercises` are keys inside the existing `settings` (`{ key, value }`) store; no new object stores | Keeps the schema edit to one version bump and avoids four extra stores. All access stays behind `db/plan.ts`, `db/goals.ts`, and `db/customExercises.ts`. |
+| **Schema v3 migration** | `DB_VERSION = 3`; upgrade purges legacy `habit.goalTag` and deletes `settings.activeGoalTag`. `dailyLogs.body` gains `routine`/`note` lazily (no bulk rewrite) | Existing habits/logs stay valid; old filter state cannot leak back. Routines are added only when a day is opened, so migration is O(habits), not O(history). |
+| **Routine types** | `RoutineBlock = { blockId, kind: 'single' \| 'superset', items: ExerciseItem[], checked?: Record<itemId, boolean> }`; templates omit `checked`, daily clones include it | One shape for the Week template and the day snapshot; `checked` optional keeps template edits from carrying stale day state. |
+| **Catalog size** | 114 bundled exercises: 42 Home, 48 Gym, 24 Stretches (`src/lib/data/exercises.ts`) | Slightly above the ~100 target for coverage at the same zero-fetch cost. Custom exercises append to the picker pool and persist with `isCustom: true`, id `custom-<uuid>`. |
+| **Lazy clone** | `ensureDailyRoutine(date, plan, activeHabits)` returns the existing log if `body.routine` exists, otherwise clones `plan[weekdayOfKey(date)]` once and persists | Called from both Today and Body load; idempotent, so opening either screen cannot duplicate or reset the day. |
+| **Plan writes** | `updatePlanBlocks()` in `lib/state/body.svelte.ts` mutates `bodyState.plan` and persists via `saveWeeklyPlan` | The Week drawer must survive reloads; Body passes `onUpdateBlocks` straight through, so template edits are not UI-only. |
+| **Day writes** | `updateDayBlocks`/`toggleDayBlock` mutate `bodyState.log.body.routine` and persist the day via `saveDailyLog` | Today-only editing; no path exists to write a past day's routine. |
+| **Heatmap score** | Average of available ratios: habit log ratio (`true` or counter `> 0`), completed routine blocks / total blocks, filled biometrics / 6. Levels: `0`, `<0.3`, `<0.6`, `<0.9`, else 4 | Works from stored logs only (no habit config needed) and reflects a whole day, not just one screen. Counter ratio is intentionally a simple `> 0` (truthiness) heuristic, so it does not know per-habit targets. |
+| **Note sheet** | Heatmap tap opens a sheet with a read-only snapshot (six biometrics, habit/workout/stretch totals) plus the editable note | The roadmap asks for a snapshot + note; showing the numbers avoids a bare text box with no context. Notes save on any date, creating a minimal log when needed. |
+| **Weight curve** | Inline SVG, trailing 7-calendar-day mean over available entries, sparse points positioned by real day offset; fewer than 2 points shows a hint instead of an empty chart | Prevents a misleading evenly spaced line and keeps the widget honest with sparse data. |
+| **Streak** | `computeStreak` only counts days with a stored log (today counts once 100% of active habits are complete) | Missing days are not evidence of completion; the earlier `avoid`-only edge case would otherwise count empty days as clean. `todayState.logs` is kept in memory and the streak recomputes on every log write. |
+| **Today cards** | `Workout`/`Stretches` cards derive done/total from `routineCompletion`/`stretchCompletion`, show `Done` only when `total > 0` and fully complete, and navigate via `goTo('body')` | Cards never claim success for an empty schedule and never duplicate check-off state. |
+| **Goals UI** | Settings keeps a draft per goal; the saved value is read from `goalHistory` and dated ("since YYYY-MM-DD"). Save is disabled until the trimmed draft differs | Prevents unsaved text from looking saved and keeps the append-only history meaningful. |
+| **Settings copy** | Units card states weight is `kg` and weeks start Monday; goals, storage check, and coming-soon cards remain | Matches the locked unit/week decisions without adding new settings. |
+| **M4 verification** | `svelte-check`: **0 errors / 0 warnings**; `npm run build` passes (PWA precache 12 entries); manual dev-browser run created a habit, added a single block and a 3-item superset, created a custom exercise, checked off blocks, saw Today auto-complete, edited a Friday template (persisted across reload), saved a dated Physique Goal, logged weight (curve + heatmap updated), and saved a dated note that survived reload; console clean apart from Chrome's expected `navigator.vibrate` gesture warning in automated clicks | Type-check, production build, and end-to-end UI checks; Android phone steps are in `CHANGELOG.md`. |
 
 ---

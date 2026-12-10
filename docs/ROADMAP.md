@@ -51,39 +51,42 @@ The app must be genuinely useful after Phase A, and protected after Phase B.
 
 ### M4 — Body screen, exercise catalog & routines
 **Data model (schema v3 migration required)**
-- [ ] Remove per-habit `goalTag` from the model and drop the M3 filter; Today shows all active habits.
-- [ ] Add `goalHistory` (append-only dated `{ goalId, kind: 'physique' | 'general', text, effectiveFrom, createdAt }`) in settings.
-- [ ] Add 7-day `weeklyPlan` templates (`mon`–`sun`), each with `workout` blocks and `stretches` sub-groups (`Morning`, `Post-workout`, `Night`).
-- [ ] Extend `dailyLogs[date].body` with `routine` (lazy clone + `checked` maps) and `note?`; weight stored in `kg` (decimal allowed).
-- [ ] Existing data migrates safely: no data loss, existing habits/logs keep working.
+- [x] Remove per-habit `goalTag` from the model and drop the M3 filter; Today shows all active habits.
+- [x] Add `goalHistory` (append-only dated `{ goalId, kind: 'physique' | 'general', text, effectiveFrom, createdAt }`) in settings.
+- [x] Add 7-day `weeklyPlan` templates (`mon`–`sun`), each with `workout` blocks and `stretches` sub-groups (`Morning`, `Post-workout`, `Night`).
+- [x] Extend `dailyLogs[date].body` with `routine` (lazy clone + `checked` maps) and `note?`; weight stored in `kg` (decimal allowed).
+- [x] Existing data migrates safely: no data loss, existing habits/logs keep working.
 
 **Exercise catalog (`src/lib/data/exercises.ts`)**
-- [ ] Bundle ~100 essential exercises (~10 KB) in three categories: `Home`, `Gym`, `Stretches`.
-- [ ] Category pills + instant search (name/muscle/equipment); zero-fetch, fully offline.
-- [ ] `+ Create custom exercise` as the last picker row, persisted to IndexedDB.
-- [ ] Prominent `Create a superset` action grouping 2+ exercises with `sets`, `reps` or `durationSec`, `restSec`, optional `weightKg`.
+- [x] Bundle ~100 essential exercises (~10 KB) in three categories: `Home`, `Gym`, `Stretches`.
+- [x] Category pills + instant search (name/muscle/equipment); zero-fetch, fully offline.
+- [x] `+ Create custom exercise` as the last picker row, persisted to IndexedDB.
+- [x] Prominent `Create a superset` action grouping 2+ exercises with `sets`, `reps` or `durationSec`, `restSec`, optional `weightKg`.
 
 **Routine architecture (no date math)**
-- [ ] Top-right `Week (Mon–Sun)` drawer on Body edits the 7 templates anytime.
-- [ ] `dailyLogs[date].body.routine` is cloned once from `weeklyPlan[weekday]` on first open, then stays independent.
-- [ ] Editing today modifies only today; editing `weeklyPlan` affects only future uninitialized days.
-- [ ] Past days are read-only for exercises; `body.note` is editable on every date.
-- [ ] Stretches support optional `Morning` / `Post-workout` / `Night` sub-groups, each checked off separately.
+- [x] Top-right `Week (Mon–Sun)` drawer on Body edits the 7 templates anytime.
+- [x] `dailyLogs[date].body.routine` is cloned once from `weeklyPlan[weekday]` on first open, then stays independent.
+- [x] Editing today modifies only today; editing `weeklyPlan` affects only future uninitialized days.
+- [x] Past days are read-only for exercises; `body.note` is editable on every date.
+- [x] Stretches support optional `Morning` / `Post-workout` / `Night` sub-groups, each checked off separately.
 
 **Body screen UX**
-- [ ] Contextual single check-in card by time of day: Morning (Sleep `6h`–`9h` + `±0.5h`, Heavy/Normal/Refreshed), Afternoon (Energy & Focus `1–10`), Night (Stress `1–10` + direct decimal Weight `kg` with last weight as subtle reference).
-- [ ] Card collapses to a summary line once answered; expandable `All Biometrics` section exposes every field.
-- [ ] Bottom: 90-day GitHub-style consistency heatmap; tapping a square opens that date's read-only snapshot + editable note.
-- [ ] Inline SVG 7-day moving-average weight curve (sparse-data safe). No anatomical silhouette SVG.
+- [x] Contextual single check-in card by time of day: Morning (Sleep `6h`–`9h` + `±0.5h`, Heavy/Normal/Refreshed), Afternoon (Energy & Focus `1–10`), Night (Stress `1–10` + direct decimal Weight `kg` with last weight as subtle reference).
+- [x] Card collapses to a summary line once answered; expandable `All Biometrics` section exposes every field.
+- [x] Bottom: 90-day GitHub-style consistency heatmap; tapping a square opens that date's read-only snapshot + editable note.
+- [x] Inline SVG 7-day moving-average weight curve (sparse-data safe). No anatomical silhouette SVG.
 
 **Today screen**
-- [ ] Daily streak counter pill next to the progress ring.
-- [ ] Linked `Workout` and `Stretches` cards navigate to Body and auto-complete when all items in that block are checked.
+- [x] Daily streak counter pill next to the progress ring.
+- [x] Linked `Workout` and `Stretches` cards navigate to Body and auto-complete when all items in that block are checked.
 
 **Definition of done**
-- [ ] `svelte-check` 0 errors, `npm run build` passes, no console errors.
-- [ ] A full day of body data can be logged one-handed in under 20 seconds; the trend curve and heatmap render correctly with sparse data.
-- [ ] Offline: catalog, plan editing, checking off, and notes all work in airplane mode.
+- [x] `svelte-check` 0 errors, `npm run build` passes, no console errors.
+- [x] A full day of body data can be logged one-handed in under 20 seconds; the trend curve and heatmap render correctly with sparse data.
+- [x] Offline: catalog, plan editing, checking off, and notes all work in airplane mode.
+
+*M4 note: `weeklyPlan`, `goalHistory`, and `customExercises` live as keys inside the existing `settings` store; the schema was still bumped to **v3** with an explicit migration that purges legacy habit `goalTag` and the obsolete `activeGoalTag` setting. The catalog ships **114** exercises (42 Home / 48 Gym / 24 Stretches), not ~100, for better coverage at the same zero-fetch cost. The heatmap score averages the habit log ratio (truthiness: `true` or counter `> 0`), routine block completion, and biometric fill ratio; it reads only stored logs, so it needs no habit configuration. The note sheet now shows a read-only snapshot (six biometrics + habit/workout/stretch totals) alongside the editable note. Weight curve uses a trailing 7-calendar-day mean and positions sparse points by real day offset. Streak counts only days that have a stored log; today counts once 100% complete. Not done in M4: any silhouette chart, transcribing notes, or AI use of goals (AI reads goals only on explicit request in a later milestone).*
+
 
 ### M5 — Sensory feedback & polish
 - [ ] Web Audio click synthesized per action; `AudioContext` created/resumed after a user gesture.

@@ -1,0 +1,393 @@
+<script lang="ts">
+  import type { Exercise } from '../data/exercises';
+  import type { ExerciseItem, RoutineBlock } from '../db/types';
+  import {
+    blockName,
+    createBlock,
+    isBlockComplete,
+    itemDetailLabel
+  } from '../routine';
+  import type { CustomExerciseDraft } from '../state/body.svelte';
+  import ExercisePicker from './ExercisePicker.svelte';
+  import Icon from './Icon.svelte';
+
+  let {
+    title,
+    blocks,
+    editable = false,
+    showChecks = false,
+    customExercises,
+    onChange,
+    onToggle,
+    onCreateCustom,
+    showHeader = true,
+    emptyHint = 'No exercises yet.'
+  }: {
+    title: string;
+    blocks: RoutineBlock[];
+    editable?: boolean;
+    showChecks?: boolean;
+    showHeader?: boolean;
+    customExercises: Exercise[];
+    onChange: (blocks: RoutineBlock[]) => void;
+    onToggle?: (blockId: string) => void;
+    onCreateCustom: (draft: CustomExerciseDraft) => Promise<Exercise>;
+    emptyHint?: string;
+  } = $props();
+
+  let pickerOpen = $state(false);
+  let pickerMode = $state<'single' | 'superset'>('single');
+  let expandedBlockId = $state<string | null>(null);
+
+  function openPicker(mode: 'single' | 'superset'): void {
+    pickerMode = mode;
+    pickerOpen = true;
+  }
+
+  function handlePick(exercises: Exercise[]): void {
+    if (exercises.length === 0) {
+      pickerOpen = false;
+      return;
+    }
+    const block =
+      pickerMode === 'superset' && exercises.length > 1
+        ? createBlock(exercises, 'superset')
+        : createBlock([exercises[0]!], 'single');
+    onChange([...blocks, block]);
+    pickerOpen = false;
+  }
+
+  function removeBlock(blockId: string): void {
+    if (expandedBlockId === blockId) expandedBlockId = null;
+    onChange(blocks.filter((block) => block.blockId !== blockId));
+  }
+
+  function removeItem(blockId: string, itemId: string): void {
+    onChange(
+      blocks
+        .map((block) => {
+          if (block.blockId !== blockId) return block;
+          const items = block.items.filter((item) => item.itemId !== itemId);
+          return {
+            ...block,
+            items,
+            kind: items.length > 1 ? block.kind : ('single' as const)
+          };
+        })
+        .filter((block) => block.items.length > 0)
+    );
+  }
+
+  function updateItem(blockId: string, itemId: string, patch: Partial<ExerciseItem>): void {
+    onChange(
+      blocks.map((block) =>
+        block.blockId === blockId
+          ? {
+              ...block,
+              items: block.items.map((item) =>
+                item.itemId === itemId ? { ...item, ...patch } : item
+              )
+            }
+          : block
+      )
+    );
+  }
+
+  function stepItem(
+    blockId: string,
+    itemId: string,
+    field: 'sets' | 'reps' | 'durationSec' | 'restSec',
+    delta: number
+  ): void {
+    const block = blocks.find((entry) => entry.blockId === blockId);
+    const item = block?.items.find((entry) => entry.itemId === itemId);
+    if (!item) return;
+
+    const limits: Record<typeof field, { min: number; max: number }> = {
+      sets: { min: 1, max: 20 },
+      reps: { min: 1, max: 200 },
+      durationSec: { min: 5, max: 900 },
+      restSec: { min: 0, max: 600 }
+    };
+    const current = item[field] ?? 0;
+    const next = Math.min(limits[field].max, Math.max(limits[field].min, current + delta));
+    updateItem(blockId, itemId, { [field]: next });
+  }
+
+  function setWeight(blockId: string, itemId: string, raw: string): void {
+    const parsed = Number.parseFloat(raw.replace(',', '.'));
+    if (raw.trim() === '') {
+      updateItem(blockId, itemId, { weightKg: undefined });
+      return;
+    }
+    if (!Number.isFinite(parsed) || parsed <= 0 || parsed >= 500) return;
+    updateItem(blockId, itemId, { weightKg: Math.round(parsed * 10) / 10 });
+  }
+</script>
+
+<section aria-label={title}>
+  {#if showHeader}
+    <div class="mb-2 flex items-center justify-between px-1">
+      <h3 class="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">{title}</h3>
+      {#if blocks.length > 0}
+        <span class="text-[11px] tabular-nums text-slate-500">
+          {blocks.filter((block) => isBlockComplete(block)).length}/{blocks.length}
+        </span>
+      {/if}
+    </div>
+  {/if}
+
+  {#if blocks.length === 0}
+    <p class="rounded-xl border border-dashed border-white/10 px-3 py-3 text-xs text-slate-500">
+      {emptyHint}
+    </p>
+  {:else}
+    <ul class="space-y-2">
+      {#each blocks as block (block.blockId)}
+        {@const complete = isBlockComplete(block)}
+        {@const expanded = expandedBlockId === block.blockId}
+        <li
+          class="overflow-hidden rounded-2xl border transition-colors {complete
+            ? 'border-accent/40 bg-accent/10'
+            : 'border-white/5 bg-surface-1'}"
+        >
+          <div class="flex items-center gap-2 p-2.5">
+            {#if showChecks}
+              <button
+                type="button"
+                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-transform active:scale-90 {complete
+                  ? 'border-accent bg-accent text-slate-950'
+                  : 'border-white/20 text-transparent'}"
+                aria-pressed={complete}
+                aria-label={`${blockName(block)}${complete ? ', completed' : ', not completed'}`}
+                onclick={() => onToggle?.(block.blockId)}
+              >
+                <Icon name="check" size={18} />
+              </button>
+            {:else}
+              <span
+                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-surface-2 text-amber-300"
+              >
+                <Icon name="dumbbell" size={18} />
+              </span>
+            {/if}
+
+            <div class="min-w-0 flex-1">
+              <p class="flex items-center gap-1.5">
+                <span class="truncate text-sm font-medium text-slate-100">{blockName(block)}</span>
+                {#if block.kind === 'superset'}
+                  <span
+                    class="shrink-0 rounded bg-amber-400/15 px-1 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-300"
+                  >
+                    Superset
+                  </span>
+                {/if}
+              </p>
+              <p class="mt-0.5 truncate text-[11px] text-slate-400">
+                {block.items.map((item) => itemDetailLabel(item)).join('  |  ')}
+              </p>
+            </div>
+
+            {#if editable}
+              <button
+                type="button"
+                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-transform active:scale-90"
+                aria-expanded={expanded}
+                aria-label={`Edit ${blockName(block)}`}
+                onclick={() => (expandedBlockId = expanded ? null : block.blockId)}
+              >
+                <Icon name={expanded ? 'chevronUp' : 'chevronDown'} size={18} />
+              </button>
+            {/if}
+          </div>
+
+          {#if editable && expanded}
+            <div class="border-t border-white/5 px-2.5 pb-2.5">
+              {#each block.items as item (item.itemId)}
+                <div class="mt-2 rounded-xl bg-surface-2/60 p-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <p class="min-w-0 flex-1 truncate text-xs font-medium text-slate-200">
+                      {item.name}
+                    </p>
+                    <button
+                      type="button"
+                      class="flex h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-medium text-rose-300 transition-transform active:scale-95"
+                      aria-label={`Remove ${item.name}`}
+                      onclick={() => removeItem(block.blockId, item.itemId)}
+                    >
+                      <Icon name="trash" size={15} />
+                      Remove
+                    </button>
+                  </div>
+
+                  <div class="mt-1 space-y-1">
+                    <div class="flex items-center gap-1">
+                      <span class="w-12 text-[11px] text-slate-400">Sets</span>
+                      <button
+                        type="button"
+                        class="flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-surface-1 text-slate-200 transition-transform active:scale-90 disabled:opacity-30"
+                        aria-label="Fewer sets"
+                        disabled={item.sets <= 1}
+                        onclick={() => stepItem(block.blockId, item.itemId, 'sets', -1)}
+                      >
+                        <Icon name="minus" size={16} />
+                      </button>
+                      <span class="flex-1 text-center text-sm font-semibold tabular-nums text-slate-100">
+                        {item.sets}
+                      </span>
+                      <button
+                        type="button"
+                        class="flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-surface-1 text-slate-200 transition-transform active:scale-90 disabled:opacity-30"
+                        aria-label="More sets"
+                        disabled={item.sets >= 20}
+                        onclick={() => stepItem(block.blockId, item.itemId, 'sets', 1)}
+                      >
+                        <Icon name="plus" size={16} />
+                      </button>
+                    </div>
+
+                    {#if item.durationSec !== undefined}
+                      <div class="flex items-center gap-1">
+                        <span class="w-12 text-[11px] text-slate-400">Time</span>
+                        <button
+                          type="button"
+                          class="flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-surface-1 text-slate-200 transition-transform active:scale-90 disabled:opacity-30"
+                          aria-label="Less time"
+                          disabled={item.durationSec <= 5}
+                          onclick={() => stepItem(block.blockId, item.itemId, 'durationSec', -15)}
+                        >
+                          <Icon name="minus" size={16} />
+                        </button>
+                        <span class="flex-1 text-center text-sm font-semibold tabular-nums text-slate-100">
+                          {item.durationSec}s
+                        </span>
+                        <button
+                          type="button"
+                          class="flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-surface-1 text-slate-200 transition-transform active:scale-90 disabled:opacity-30"
+                          aria-label="More time"
+                          disabled={item.durationSec >= 900}
+                          onclick={() => stepItem(block.blockId, item.itemId, 'durationSec', 15)}
+                        >
+                          <Icon name="plus" size={16} />
+                        </button>
+                      </div>
+                    {:else}
+                      <div class="flex items-center gap-1">
+                        <span class="w-12 text-[11px] text-slate-400">Reps</span>
+                        <button
+                          type="button"
+                          class="flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-surface-1 text-slate-200 transition-transform active:scale-90 disabled:opacity-30"
+                          aria-label="Fewer reps"
+                          disabled={(item.reps ?? 0) <= 1}
+                          onclick={() => stepItem(block.blockId, item.itemId, 'reps', -1)}
+                        >
+                          <Icon name="minus" size={16} />
+                        </button>
+                        <span class="flex-1 text-center text-sm font-semibold tabular-nums text-slate-100">
+                          {item.reps ?? 0}
+                        </span>
+                        <button
+                          type="button"
+                          class="flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-surface-1 text-slate-200 transition-transform active:scale-90 disabled:opacity-30"
+                          aria-label="More reps"
+                          disabled={(item.reps ?? 0) >= 200}
+                          onclick={() => stepItem(block.blockId, item.itemId, 'reps', 1)}
+                        >
+                          <Icon name="plus" size={16} />
+                        </button>
+                      </div>
+                    {/if}
+
+                    <div class="flex items-center gap-1">
+                      <span class="w-12 text-[11px] text-slate-400">Rest</span>
+                      <button
+                        type="button"
+                        class="flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-surface-1 text-slate-200 transition-transform active:scale-90 disabled:opacity-30"
+                        aria-label="Less rest"
+                        disabled={item.restSec <= 0}
+                        onclick={() => stepItem(block.blockId, item.itemId, 'restSec', -15)}
+                      >
+                        <Icon name="minus" size={16} />
+                      </button>
+                      <span class="flex-1 text-center text-sm font-semibold tabular-nums text-slate-100">
+                        {item.restSec}s
+                      </span>
+                      <button
+                        type="button"
+                        class="flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-surface-1 text-slate-200 transition-transform active:scale-90 disabled:opacity-30"
+                        aria-label="More rest"
+                        disabled={item.restSec >= 600}
+                        onclick={() => stepItem(block.blockId, item.itemId, 'restSec', 15)}
+                      >
+                        <Icon name="plus" size={16} />
+                      </button>
+                    </div>
+
+                    <div class="flex items-center gap-1">
+                      <span class="w-12 text-[11px] text-slate-400">Weight</span>
+                      <input
+                        class="h-11 flex-1 rounded-lg border border-white/10 bg-surface-1 px-2 text-right text-sm tabular-nums text-amber-200 outline-none focus:border-amber-400/60"
+                        type="text"
+                        inputmode="decimal"
+                        autocomplete="off"
+                        placeholder="Optional"
+                        value={item.weightKg ?? ''}
+                        onchange={(event) =>
+                          setWeight(
+                            block.blockId,
+                            item.itemId,
+                            (event.currentTarget as HTMLInputElement).value
+                          )}
+                      />
+                      <span class="w-6 text-[11px] text-slate-400">kg</span>
+                    </div>
+                  </div>
+                </div>
+              {/each}
+
+              <button
+                type="button"
+                class="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-rose-500/25 bg-rose-500/5 text-xs font-medium text-rose-300 transition-transform active:scale-[0.99]"
+                onclick={() => removeBlock(block.blockId)}
+              >
+                <Icon name="trash" size={15} />
+                Delete block
+              </button>
+            </div>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
+  {#if editable}
+    <div class="mt-2 flex gap-2">
+      <button
+        type="button"
+        class="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-surface-2 px-2 text-xs font-medium text-slate-200 transition-transform active:scale-[0.98]"
+        onclick={() => openPicker('single')}
+      >
+        <Icon name="plus" size={16} />
+        Add exercise
+      </button>
+      <button
+        type="button"
+        class="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-400/10 px-2 text-xs font-semibold text-amber-200 transition-transform active:scale-[0.98]"
+        onclick={() => openPicker('superset')}
+      >
+        <Icon name="plus" size={16} />
+        Create a superset
+      </button>
+    </div>
+  {/if}
+</section>
+
+<ExercisePicker
+  open={pickerOpen}
+  title={pickerMode === 'superset' ? 'Select superset exercises' : `Add to ${title}`}
+  {customExercises}
+  multi={pickerMode === 'superset'}
+  onClose={() => (pickerOpen = false)}
+  onPick={handlePick}
+  {onCreateCustom}
+/>

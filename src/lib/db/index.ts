@@ -1,6 +1,7 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import { SLOT_ORDER } from '../habit-slots';
 import { DB_NAME, DB_VERSION, type HabitOSDB } from './schema';
+import type { Habit } from './types';
 
 let dbPromise: Promise<IDBPDatabase<HabitOSDB>> | null = null;
 
@@ -11,6 +12,9 @@ let dbPromise: Promise<IDBPDatabase<HabitOSDB>> | null = null;
  * Migrations:
  * - v1: initial stores.
  * - v2: habits get a manual `order` inside their time slot (backfilled by slot + name).
+ * - v3: retire per-habit `goalTag` (purged) and drop the obsolete `activeGoalTag`
+ *   filter setting. Weekly plan, goal history, custom exercises, and daily
+ *   routines live in existing stores, so no new object stores are needed.
  */
 export function getDB(): Promise<IDBPDatabase<HabitOSDB>> {
   if (!dbPromise) {
@@ -43,6 +47,27 @@ export function getDB(): Promise<IDBPDatabase<HabitOSDB>> {
               await store.put({ ...habit, order: index });
             }
           }
+        }
+
+        if (oldVersion < 3) {
+          const store = tx.objectStore('habits');
+          const habits = await store.getAll();
+          for (const habit of habits) {
+            const legacy = habit as Habit & { goalTag?: string };
+            if (legacy.goalTag !== undefined) {
+              const cleaned: Habit = {
+                id: legacy.id,
+                name: legacy.name,
+                type: legacy.type,
+                target: legacy.target,
+                slot: legacy.slot,
+                active: legacy.active,
+                order: legacy.order
+              };
+              await store.put(cleaned);
+            }
+          }
+          await tx.objectStore('settings').delete('activeGoalTag');
         }
       },
       blocked() {

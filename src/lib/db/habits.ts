@@ -1,5 +1,6 @@
 import { SLOT_ORDER } from '../habit-slots';
 import { getDB } from './index';
+import { toPlain } from './plain';
 import type { Habit } from './types';
 
 /** Sorts habits by time slot, then manual order, then name. */
@@ -32,14 +33,14 @@ export async function getHabit(id: string): Promise<Habit | undefined> {
 
 export async function saveHabit(habit: Habit): Promise<void> {
   const db = await getDB();
-  await db.put('habits', habit);
+  await db.put('habits', toPlain(habit));
 }
 
 /** Writes several habits (e.g. reordering) in one transaction. */
 export async function saveHabits(habits: Habit[]): Promise<void> {
   const db = await getDB();
   const tx = db.transaction('habits', 'readwrite');
-  await Promise.all([...habits.map((habit) => tx.store.put(habit)), tx.done]);
+  await Promise.all([...habits.map((habit) => tx.store.put(toPlain(habit))), tx.done]);
 }
 
 /** Archive or unarchive a habit. History is preserved either way. */
@@ -47,5 +48,5 @@ export async function setHabitActive(id: string, active: boolean): Promise<void>
   const db = await getDB();
   const habit = await db.get('habits', id);
   if (!habit) return;
-  await db.put('habits', { ...habit, active });
+  await db.put('habits', toPlain({ ...habit, active }));
 }

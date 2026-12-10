@@ -1,4 +1,5 @@
 import { getDB } from './index';
+import { toPlain } from './plain';
 import type { Thread } from './types';
 
 /** Most recently updated first. */
@@ -15,5 +16,5 @@ export async function getThread(threadId: string): Promise<Thread | undefined> {
 
 export async function saveThread(thread: Thread): Promise<void> {
   const db = await getDB();
-  await db.put('threads', thread);
+  await db.put('threads', toPlain(thread));
 }

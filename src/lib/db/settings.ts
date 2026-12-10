@@ -1,4 +1,5 @@
 import { getDB } from './index';
+import { toPlain } from './plain';
 
 export async function getSetting<T>(key: string): Promise<T | undefined> {
   const db = await getDB();
@@ -8,7 +9,7 @@ export async function getSetting<T>(key: string): Promise<T | undefined> {
 
 export async function setSetting<T>(key: string, value: T): Promise<void> {
   const db = await getDB();
-  await db.put('settings', { key, value });
+  await db.put('settings', toPlain({ key, value }));
 }
 
 export async function getAllSettings(): Promise<Record<string, unknown>> {

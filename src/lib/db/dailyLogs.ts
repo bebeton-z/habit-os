@@ -1,5 +1,8 @@
+import { weekdayOfKey } from '../date';
+import { cloneTemplateForDay } from '../routine';
 import { getDB } from './index';
-import type { DailyLog, Habit } from './types';
+import { toPlain } from './plain';
+import type { DailyLog, Habit, WeeklyPlan } from './types';
 
 export async function getDailyLog(date: string): Promise<DailyLog | undefined> {
   const db = await getDB();
@@ -8,7 +11,7 @@ export async function getDailyLog(date: string): Promise<DailyLog | undefined> {
 
 export async function saveDailyLog(log: DailyLog): Promise<void> {
   const db = await getDB();
-  await db.put('dailyLogs', log);
+  await db.put('dailyLogs', toPlain(log));
 }
 
 /**
@@ -29,12 +32,36 @@ export async function ensureDailyLog(date: string, activeHabits: Habit[]): Promi
   }
 
   const log: DailyLog = { date, habits, body: {} };
-  await db.put('dailyLogs', log);
+  await db.put('dailyLogs', toPlain(log));
   return log;
+}
+
+/**
+ * Returns the date's log with `body.routine` present. The routine is cloned
+ * from the weekday template exactly once; later plan edits never touch it.
+ */
+export async function ensureDailyRoutine(
+  date: string,
+  plan: WeeklyPlan,
+  activeHabits: Habit[]
+): Promise<DailyLog> {
+  const log = await ensureDailyLog(date, activeHabits);
+  if (log.body.routine) return log;
+
+  const routine = cloneTemplateForDay(plan[weekdayOfKey(date)]);
+  const next: DailyLog = { ...log, body: { ...log.body, routine } };
+  await saveDailyLog(next);
+  return next;
 }
 
 /** Inclusive range of date keys (`YYYY-MM-DD`). */
 export async function getDailyLogRange(from: string, to: string): Promise<DailyLog[]> {
   const db = await getDB();
   return db.getAll('dailyLogs', IDBKeyRange.bound(from, to));
+}
+
+/** Every stored daily log (small dataset; used for streaks and last weight). */
+export async function listDailyLogs(): Promise<DailyLog[]> {
+  const db = await getDB();
+  return db.getAll('dailyLogs');
 }
