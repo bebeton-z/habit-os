@@ -102,6 +102,18 @@ The app must be genuinely useful after Phase A, and protected after Phase B.
 
 *M5 note (2026-12-10): `settings` gains `feedback.sound` / `feedback.haptics` (schema stays **v3**, no migration). The `AudioContext` is now created only inside the first `pointerdown`/`touchend`/`keydown` (a real gesture), `resume()` rejections are swallowed, and it re-resumes on `visibilitychange`; haptic pulses are skipped until the first gesture, so Chrome logs no autoplay/"user hasn't tapped" warning. Vibration availability is shown in Settings ("Not supported on this device"). The M4 heatmap limitation is fixed: counters are scored against their own target via the new `lib/habit-score.ts`, shared with Today, streak, and the day snapshot. Animation audit found no layout-animating transitions (list moves use `animate:flip`/`fly`, i.e. transform; `fade`/`animate-pulse` are opacity), a `prefers-reduced-motion` kill switch was added, and the only non-composite animation left is the 72 px SVG ring's `stroke-dashoffset` (paint-only, no reflow, kept because CSS cannot express an arbitrary arc with `transform`). "Verified smooth on the phone" was checked in desktop Chrome only; the Android pass is listed in `CHANGELOG.md`.*
 
+### M5.5 — Daily core upgrade (2026-12-11, user-requested)
+- [x] Today header: `Hello, {name}!` greeting (name editable in Settings, default `Jaasiel`), compact weekday date line (`Fri, Dec 11`) and `<` / `>` day navigation up to 7 days back with an `Editing past day` badge.
+- [x] Progress ring shows the integer only (no `%`, no `DONE`); streak pill uses a compact, non-clipping badge.
+- [x] Long-press (450 ms, cancelled on scroll/move) on any Today habit card opens its edit sheet; `avoid` relapse logging stays on the right-side badge only.
+- [x] Long-press on the Workout / Stretches card opens a card sheet with a single `2× Priority` toggle persisted in `settings`.
+- [x] Immutable weighted completion engine: `1×` / `2×` weight per habit and per routine card, proportional counter (`current/target`) and routine (`doneSets/totalSets`) progress, snapshot stored per day in `dailyLogs[date].completion`.
+- [x] Workout / Stretches cards are full width with on-card `-1` / `+1` set steppers; double-tap opens Body.
+- [x] `settings.dailyFixedStretches`: Wake-up and Bedtime stretch routines render inside Stretches every day without weekday setup.
+- [x] Quick check-in bottom sheet opens on launch when the current time-of-day check-in (Morning Sleep/Wake, Afternoon Energy/Focus, Night Stress/Weight) is unanswered, with `Later` dismiss and auto-close on completion.
+
+*M5.5 note (2026-12-11): no new milestone number was free, so this user-requested upgrade sits between M5 and M6. Schema stays **v3**: every new field lives inside existing `settings` values (`userName`, `workoutPriority2x`, `stretchesPriority2x`, `dailyFixedStretches`) or inside `dailyLogs` (`body.setProgress`, `body.fixedStretches`, `completion`), all created lazily, so no migration is needed. Past days keep the weights frozen on the day they were scored; only store-less legacy days are scored from the current configuration. The streak is still habit-based per `docs/SPEC.md`.*
+
 ### M6 — 15-second Night Check-in
 - [ ] Swipeable card deck of pending habits (swipe to complete / skip, thumb-friendly).
 - [ ] Final card: quick sliders for Energy / Focus / Stress, saved to today's body log.

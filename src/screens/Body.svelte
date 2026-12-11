@@ -18,11 +18,13 @@
     saveDayNote,
     lastWeightBefore,
     createCustomExercise,
+    type FixedStretchKey,
     type RoutineSectionKey
   } from '../lib/state/body.svelte';
   import { todayKey, formatHeaderDateKey } from '../lib/date';
   import { habitLogStats } from '../lib/habit-score';
   import { routineCompletion, stretchCompletion } from '../lib/routine';
+  import { stretchSetCounts, workoutSetCounts } from '../lib/completion';
   import type { RoutineBlock, StretchGroup } from '../lib/db/types';
 
   const STRETCH_GROUPS: StretchGroup[] = ['morning', 'postWorkout', 'night'];
@@ -32,6 +34,11 @@
     postWorkout: 'Post-workout',
     night: 'Night'
   };
+
+  const FIXED_STRETCH_GROUPS: { key: FixedStretchKey; label: string }[] = [
+    { key: 'wakeUp', label: 'Wake-up (daily)' },
+    { key: 'bedtime', label: 'Bedtime (daily)' }
+  ];
 
   let weekDrawerOpen = $state(false);
   let noteDateKey = $state<string | null>(null);
@@ -93,44 +100,44 @@
     noteText = '';
   }
 
-  function getStretchBlocks(section: Exclude<RoutineSectionKey, 'workout'>): RoutineBlock[] {
+  function getStretchBlocks(section: StretchGroup): RoutineBlock[] {
     return routine?.stretches[section] ?? [];
   }
 
-  function stretchCountLabel(section: Exclude<RoutineSectionKey, 'workout'>): string {
-    const blocks = getStretchBlocks(section).filter((block) => block.items.length > 0);
-    const done = blocks.filter((block) =>
+  function blockCountLabel(blocks: RoutineBlock[]): string {
+    const usable = blocks.filter((block) => block.items.length > 0);
+    const done = usable.filter((block) =>
       block.items.every((item) => block.checked?.[item.itemId])
     ).length;
-    return `${done}/${blocks.length}`;
+    return `${done}/${usable.length}`;
   }
 
-  const workoutDone = $derived(routine ? routine.workout.filter((b) => b.items.length > 0 && b.items.every((i) => b.checked?.[i.itemId])).length : 0);
-  const workoutTotal = $derived(routine ? routine.workout.filter((b) => b.items.length > 0).length : 0);
-  const stretchDone = $derived(
-    routine
-      ? [
-          ...routine.stretches.morning,
-          ...routine.stretches.postWorkout,
-          ...routine.stretches.night
-        ].filter((b) => b.items.length > 0 && b.items.every((i) => b.checked?.[i.itemId])).length
-      : 0
+  function stretchCountLabel(section: StretchGroup): string {
+    return blockCountLabel(getStretchBlocks(section));
+  }
+
+  function fixedBlocks(key: FixedStretchKey): RoutineBlock[] {
+    return bodyState.log?.body.fixedStretches?.[key] ?? [];
+  }
+
+  function fixedCountLabel(key: FixedStretchKey): string {
+    return blockCountLabel(fixedBlocks(key));
+  }
+
+  const workoutSets = $derived(
+    bodyState.log ? workoutSetCounts(bodyState.log) : { done: 0, total: 0 }
   );
-  const stretchTotal = $derived(
-    routine
-      ? [
-          ...routine.stretches.morning,
-          ...routine.stretches.postWorkout,
-          ...routine.stretches.night
-        ].filter((b) => b.items.length > 0).length
-      : 0
+  const stretchSets = $derived(
+    bodyState.log ? stretchSetCounts(bodyState.log) : { done: 0, total: 0 }
   );
 
   const noteLog = $derived(
     noteDateKey ? (bodyState.logs.find((entry) => entry.date === noteDateKey) ?? null) : null
   );
   const noteRoutineStats = $derived(routineCompletion(noteLog?.body.routine));
-  const noteStretchStats = $derived(stretchCompletion(noteLog?.body.routine));
+  const noteStretchStats = $derived(
+    stretchCompletion(noteLog?.body.routine, noteLog?.body.fixedStretches)
+  );
   const noteHabitStats = $derived(habitLogStats(bodyState.habits, noteLog?.habits));
   const noteMetrics = $derived.by(() => {
     const body = noteLog?.body;
@@ -190,7 +197,7 @@
       <div class="flex items-center justify-between px-4 py-3 border-b border-white/5">
         <h2 class="text-sm font-semibold text-slate-200">Workout</h2>
         <span class="text-[11px] tabular-nums text-slate-500">
-          {`${workoutDone}/${workoutTotal}`}
+          {`${workoutSets.done}/${workoutSets.total}`}
         </span>
       </div>
       <div class="p-3">
@@ -234,6 +241,36 @@
           </div>
         </div>
       {/each}
+
+      {#each FIXED_STRETCH_GROUPS as group (group.key)}
+        <div class="rounded-2xl border border-sky-400/15 bg-surface-1">
+          <div class="flex items-center justify-between px-4 py-3 border-b border-white/5">
+            <h2 class="text-sm font-semibold text-slate-200">Stretches · {group.label}</h2>
+            <span class="text-[11px] tabular-nums text-slate-500">
+              {fixedCountLabel(group.key)}
+            </span>
+          </div>
+          <div class="p-3">
+            <RoutineSection
+              title={`Stretches · ${group.label}`}
+              blocks={fixedBlocks(group.key)}
+              editable={isToday}
+              showChecks={isToday}
+              showHeader={false}
+              customExercises={bodyState.customExercises}
+              onChange={(blocks) => updateDayBlocks(group.key, blocks)}
+              onToggle={isToday ? (blockId: string) => toggleDayBlock(group.key, blockId) : undefined}
+              onCreateCustom={createCustomExercise}
+              emptyHint="Add the stretches you do every day."
+            />
+          </div>
+        </div>
+      {/each}
+
+      <p class="px-1 text-[11px] leading-5 text-slate-500">
+        Wake-up and Bedtime routines appear every day automatically and count toward Stretches.
+        Today's Stretches total: {stretchSets.done}/{stretchSets.total} sets.
+      </p>
     </div>
 
     <ConsistencyHeatmap

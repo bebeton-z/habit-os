@@ -5,9 +5,11 @@ import {
   listDailyLogs,
   saveDailyLog
 } from '../db/dailyLogs';
+import { getDailyFixedStretches, saveDailyFixedStretches } from '../db/fixedStretches';
 import { listHabits } from '../db/habits';
 import { getWeeklyPlan, saveWeeklyPlan } from '../db/plan';
 import type {
+  DailyFixedStretches,
   DailyLog,
   DailyLogBody,
   DayTemplate,
@@ -21,16 +23,26 @@ import type { Exercise, ExerciseCategory } from '../data/exercises';
 import { todayKey, weekdayOfKey } from '../date';
 import { playClick } from '../feedback/audio';
 import { pulse } from '../feedback/haptics';
+import { computeCompletion, stretchSetCounts, workoutSetCounts } from '../completion';
 import {
   cloneBlocks,
+  cloneFixedStretches,
   cloneTemplateForDay,
+  collectStretchBlocks,
+  emptyFixedStretches,
   emptyWeeklyPlan,
   ensuredChecked,
-  sectionHasChecked
+  isBlockComplete,
+  sectionHasChecked,
+  templateBlocks,
+  totalSets
 } from '../routine';
+import { priorityState } from './priorities.svelte';
 
-/** `workout` plus the three stretch sub-groups. */
-export type RoutineSectionKey = 'workout' | StretchGroup;
+export type FixedStretchKey = 'wakeUp' | 'bedtime';
+
+/** `workout`, the three weekly stretch sub-groups, and the two fixed routines. */
+export type RoutineSectionKey = 'workout' | StretchGroup | FixedStretchKey;
 
 export interface BodyState {
   dateKey: string;
@@ -40,6 +52,8 @@ export interface BodyState {
   /** Habit definitions (including archived) so scoring knows counter targets. */
   habits: Habit[];
   plan: WeeklyPlan;
+  /** Fixed daily Wake-up / Bedtime routines stored in settings. */
+  fixedStretches: DailyFixedStretches;
   customExercises: Exercise[];
   loading: boolean;
   error: string | null;
@@ -51,6 +65,7 @@ export const bodyState = $state<BodyState>({
   logs: [],
   habits: [],
   plan: emptyWeeklyPlan(),
+  fixedStretches: emptyFixedStretches(),
   customExercises: [],
   loading: true,
   error: null
@@ -67,13 +82,48 @@ function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
-function blocksFor(routine: DayTemplate, section: RoutineSectionKey): RoutineBlock[] {
+function isFixedKey(section: RoutineSectionKey): section is FixedStretchKey {
+  return section === 'wakeUp' || section === 'bedtime';
+}
+
+function routineBlocksFor(
+  routine: DayTemplate,
+  section: 'workout' | StretchGroup
+): RoutineBlock[] {
   return section === 'workout' ? routine.workout : routine.stretches[section];
 }
 
-function setBlocks(routine: DayTemplate, section: RoutineSectionKey, blocks: RoutineBlock[]): void {
+function sectionBlocksOf(log: DailyLog, section: RoutineSectionKey): RoutineBlock[] {
+  if (isFixedKey(section)) return log.body.fixedStretches?.[section] ?? [];
+  const routine = log.body.routine;
+  return routine ? routineBlocksFor(routine, section) : [];
+}
+
+function setSectionBlocks(
+  log: DailyLog,
+  section: RoutineSectionKey,
+  blocks: RoutineBlock[]
+): void {
+  if (isFixedKey(section)) {
+    log.body.fixedStretches ??= { wakeUp: [], bedtime: [] };
+    log.body.fixedStretches[section] = blocks;
+    return;
+  }
+  const routine = log.body.routine;
+  if (!routine) return;
   if (section === 'workout') routine.workout = blocks;
   else routine.stretches[section] = blocks;
+}
+
+/** Keeps stored set progress inside the current planned totals. */
+function reconcileSetProgress(log: DailyLog): void {
+  const progress = log.body.setProgress;
+  if (!progress) return;
+  progress.workout = Math.min(progress.workout, totalSets(log.body.routine?.workout ?? []));
+  progress.stretches = Math.min(
+    progress.stretches,
+    totalSets(collectStretchBlocks(log.body.routine, log.body.fixedStretches))
+  );
 }
 
 /** Loads today's log (cloning the weekday plan once), plan, and custom exercises. */
@@ -83,19 +133,21 @@ export async function loadBody(): Promise<void> {
   bodyState.error = null;
 
   try {
-    const [habits, plan, customExercises] = await Promise.all([
+    const [habits, plan, customExercises, fixedStretches] = await Promise.all([
       listHabits(),
       getWeeklyPlan(),
-      listCustomExercises()
+      listCustomExercises(),
+      getDailyFixedStretches()
     ]);
     const activeHabits = habits.filter((habit) => habit.active);
-    await ensureDailyRoutine(dateKey, plan, activeHabits);
+    await ensureDailyRoutine(dateKey, plan, activeHabits, fixedStretches);
 
     const logs = (await listDailyLogs()).sort((a, b) => a.date.localeCompare(b.date));
 
     bodyState.dateKey = dateKey;
     bodyState.habits = habits;
     bodyState.plan = plan;
+    bodyState.fixedStretches = fixedStretches;
     bodyState.customExercises = customExercises;
     bodyState.logs = logs;
     bodyState.log = bodyState.logs.find((log) => log.date === dateKey) ?? null;
@@ -109,6 +161,11 @@ export async function loadBody(): Promise<void> {
 function persistLog(): void {
   const log = bodyState.log;
   if (!log) return;
+  log.completion = computeCompletion(bodyState.habits, log, {
+    workout2x: priorityState.workout2x,
+    stretches2x: priorityState.stretches2x
+  });
+  reconcileSetProgress(log);
   void saveDailyLog($state.snapshot(log)).catch((cause: unknown) => {
     bodyState.error = errorMessage(cause);
   });
@@ -118,6 +175,14 @@ function persistPlan(): void {
   void saveWeeklyPlan($state.snapshot(bodyState.plan)).catch((cause: unknown) => {
     bodyState.error = errorMessage(cause);
   });
+}
+
+function persistFixed(): void {
+  void saveDailyFixedStretches($state.snapshot(bodyState.fixedStretches)).catch(
+    (cause: unknown) => {
+      bodyState.error = errorMessage(cause);
+    }
+  );
 }
 
 /** Writes one or more biometric fields on today's log. */
@@ -131,13 +196,22 @@ export function setBodyFields(patch: Partial<DailyLogBody>): void {
 
 /** Applies a block list from the editor to today's routine (today only). */
 export function updateDayBlocks(section: RoutineSectionKey, blocks: RoutineBlock[]): void {
-  const routine = bodyState.log?.body.routine;
-  if (!routine) return;
+  const log = bodyState.log;
+  if (!log) return;
+  if (!isFixedKey(section) && !log.body.routine) return;
+
   const next = blocks.map((block) => {
     ensuredChecked(block);
     return block;
   });
-  setBlocks(routine, section, next);
+  setSectionBlocks(log, section, next);
+
+  // Editing a fixed routine also updates the daily default for future days.
+  if (isFixedKey(section)) {
+    bodyState.fixedStretches[section] = templateBlocks(blocks);
+    persistFixed();
+  }
+
   playClick();
   pulse();
   persistLog();
@@ -145,15 +219,28 @@ export function updateDayBlocks(section: RoutineSectionKey, blocks: RoutineBlock
 
 /** Checks or unchecks every item in a block; supersets toggle as a unit. */
 export function toggleDayBlock(section: RoutineSectionKey, blockId: string): void {
-  const routine = bodyState.log?.body.routine;
-  if (!routine) return;
+  const log = bodyState.log;
+  if (!log) return;
 
-  const block = blocksFor(routine, section).find((entry) => entry.blockId === blockId);
+  const block = sectionBlocksOf(log, section).find((entry) => entry.blockId === blockId);
   if (!block) return;
 
+  const beforeWorkout = workoutSetCounts(log);
+  const beforeStretches = stretchSetCounts(log);
+  const sets = block.items.reduce((sum, item) => sum + Math.max(1, item.sets || 1), 0);
+  const wasComplete = isBlockComplete(block);
+
   const checked = ensuredChecked(block);
-  const complete = block.items.every((item) => checked[item.itemId] === true);
-  for (const item of block.items) checked[item.itemId] = !complete;
+  for (const item of block.items) checked[item.itemId] = !wasComplete;
+
+  const key = section === 'workout' ? 'workout' : 'stretches';
+  const total = key === 'workout' ? beforeWorkout.total : beforeStretches.total;
+  const base = {
+    workout: log.body.setProgress?.workout ?? beforeWorkout.done,
+    stretches: log.body.setProgress?.stretches ?? beforeStretches.done
+  };
+  base[key] = Math.min(total, Math.max(0, base[key] + (wasComplete ? -sets : sets)));
+  log.body.setProgress = base;
 
   playClick();
   pulse();
@@ -166,8 +253,12 @@ export function updatePlanBlocks(
   section: RoutineSectionKey,
   blocks: RoutineBlock[]
 ): void {
+  // The Week drawer only edits the weekday template, never the fixed routines.
+  if (isFixedKey(section)) return;
+
   const template = bodyState.plan[weekday];
-  setBlocks(template, section, blocks);
+  if (section === 'workout') template.workout = blocks;
+  else template.stretches[section] = blocks;
   playClick();
   pulse();
   persistPlan();
@@ -175,13 +266,15 @@ export function updatePlanBlocks(
   // Keep today in sync when the edited weekday is today and that section has
   // nothing checked off yet, so template edits are visible immediately.
   const routine = bodyState.log?.body.routine;
+  const todayBlocks = routine ? routineBlocksFor(routine, section) : [];
   if (
     routine &&
     bodyState.log?.date === todayKey() &&
     weekday === weekdayOfKey(todayKey()) &&
-    !sectionHasChecked(blocksFor(routine, section))
+    !sectionHasChecked(todayBlocks)
   ) {
-    setBlocks(routine, section, cloneBlocks(blocks));
+    if (section === 'workout') routine.workout = cloneBlocks(blocks);
+    else routine.stretches[section] = cloneBlocks(blocks);
     persistLog();
   }
 }
@@ -192,7 +285,8 @@ export function syncTodayFromTemplate(): void {
   if (!log) return;
   log.body = {
     ...log.body,
-    routine: cloneTemplateForDay(bodyState.plan[weekdayOfKey(log.date)])
+    routine: cloneTemplateForDay(bodyState.plan[weekdayOfKey(log.date)]),
+    setProgress: { workout: 0, stretches: 0 }
   };
   playClick();
   pulse();

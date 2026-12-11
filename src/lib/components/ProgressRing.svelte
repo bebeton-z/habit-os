@@ -21,7 +21,7 @@
   class="relative flex shrink-0 items-center justify-center"
   style={`width:${size}px;height:${size}px`}
   role="img"
-  aria-label={`${rounded}% of today's habits complete`}
+  aria-label={`${rounded}% of the day's plan complete`}
 >
   <svg viewBox="0 0 100 100" width={size} height={size} class="block">
     <circle
@@ -47,10 +47,9 @@
     />
   </svg>
 
-  <div class="absolute inset-0 flex flex-col items-center justify-center">
+  <div class="absolute inset-0 flex items-center justify-center">
     <span class="text-lg font-semibold leading-none tabular-nums text-slate-100">
-      {rounded}<span class="text-xs text-emerald-400">%</span>
+      {rounded}
     </span>
-    <span class="mt-0.5 text-[9px] uppercase tracking-widest text-slate-500">done</span>
   </div>
 </div>

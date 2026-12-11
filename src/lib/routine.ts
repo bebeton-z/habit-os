@@ -1,5 +1,6 @@
 import type { Exercise } from './data/exercises';
 import type {
+  DailyFixedStretches,
   DayTemplate,
   ExerciseItem,
   RoutineBlock,
@@ -30,6 +31,27 @@ export function emptyStretchGroups(): StretchGroups {
 
 export function emptyDayTemplate(): DayTemplate {
   return { workout: [], stretches: emptyStretchGroups() };
+}
+
+export function emptyFixedStretches(): DailyFixedStretches {
+  return { wakeUp: [], bedtime: [] };
+}
+
+/** Template copy of blocks (no per-day `checked` maps). */
+export function templateBlocks(blocks: RoutineBlock[]): RoutineBlock[] {
+  return blocks.map((block) => ({
+    blockId: block.blockId,
+    kind: block.kind,
+    items: block.items.map((item) => ({ ...item }))
+  }));
+}
+
+/** Daily copy of the fixed routines with initialized check maps. */
+export function cloneFixedStretches(source: DailyFixedStretches | undefined): DailyFixedStretches {
+  return {
+    wakeUp: cloneBlocks(source?.wakeUp ?? []),
+    bedtime: cloneBlocks(source?.bedtime ?? [])
+  };
 }
 
 export function emptyWeeklyPlan(): WeeklyPlan {
@@ -133,6 +155,39 @@ export function sectionCompletion(blocks: RoutineBlock[]): { done: number; total
   return { done, total: blocks.length };
 }
 
+/** Total sets planned across a block list (an item defaults to one set). */
+export function totalSets(blocks: RoutineBlock[]): number {
+  let total = 0;
+  for (const block of blocks) {
+    for (const item of block.items) total += Math.max(1, Math.round(item.sets || 1));
+  }
+  return total;
+}
+
+/** Sets inside blocks that are fully checked off (block check-off is atomic). */
+export function completedSets(blocks: RoutineBlock[]): number {
+  let done = 0;
+  for (const block of blocks) {
+    if (!isBlockComplete(block)) continue;
+    for (const item of block.items) done += Math.max(1, Math.round(item.sets || 1));
+  }
+  return done;
+}
+
+/** Every stretch block for a day, including the fixed daily routines. */
+export function collectStretchBlocks(
+  routine: DayTemplate | undefined,
+  fixed: DailyFixedStretches | undefined
+): RoutineBlock[] {
+  return [
+    ...(routine?.stretches.morning ?? []),
+    ...(routine?.stretches.postWorkout ?? []),
+    ...(routine?.stretches.night ?? []),
+    ...(fixed?.wakeUp ?? []),
+    ...(fixed?.bedtime ?? [])
+  ];
+}
+
 export function routineCompletion(routine: DayTemplate | undefined): {
   done: number;
   total: number;
@@ -156,15 +211,23 @@ export function workoutCompletion(routine: DayTemplate | undefined): {
   return sectionCompletion(routine?.workout ?? []);
 }
 
-export function stretchCompletion(routine: DayTemplate | undefined): {
+export function stretchCompletion(
+  routine: DayTemplate | undefined,
+  fixed?: DailyFixedStretches
+): {
   done: number;
   total: number;
 } {
   if (!routine) return { done: 0, total: 0 };
   const groups = STRETCH_ORDER.map((group) => sectionCompletion(routine.stretches[group]));
+  const fixedGroups = [fixed?.wakeUp ?? [], fixed?.bedtime ?? []].map(sectionCompletion);
   return {
-    done: groups.reduce((sum, group) => sum + group.done, 0),
-    total: groups.reduce((sum, group) => sum + group.total, 0)
+    done:
+      groups.reduce((sum, group) => sum + group.done, 0) +
+      fixedGroups.reduce((sum, group) => sum + group.done, 0),
+    total:
+      groups.reduce((sum, group) => sum + group.total, 0) +
+      fixedGroups.reduce((sum, group) => sum + group.total, 0)
   };
 }
 
@@ -288,6 +351,15 @@ export function normalizeWeeklyPlan(value: unknown): WeeklyPlan {
   const plan = emptyWeeklyPlan();
   for (const weekday of WEEKDAYS) plan[weekday] = normalizeTemplate(record?.[weekday]);
   return plan;
+}
+
+/** Rebuilds the fixed daily stretch routines from stored settings data. */
+export function normalizeFixedStretches(value: unknown): DailyFixedStretches {
+  const record = asRecord(value);
+  return {
+    wakeUp: normalizeBlocks(record?.wakeUp),
+    bedtime: normalizeBlocks(record?.bedtime)
+  };
 }
 
 /** Total blocks in a template, used for compact summaries. */

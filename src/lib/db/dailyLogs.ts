@@ -1,8 +1,13 @@
 import { weekdayOfKey } from '../date';
-import { cloneTemplateForDay } from '../routine';
+import {
+  cloneFixedStretches,
+  cloneTemplateForDay,
+  collectStretchBlocks,
+  completedSets
+} from '../routine';
 import { getDB } from './index';
 import { toPlain } from './plain';
-import type { DailyLog, Habit, WeeklyPlan } from './types';
+import type { DailyFixedStretches, DailyLog, Habit, WeeklyPlan } from './types';
 
 export async function getDailyLog(date: string): Promise<DailyLog | undefined> {
   const db = await getDB();
@@ -39,18 +44,51 @@ export async function ensureDailyLog(date: string, activeHabits: Habit[]): Promi
 /**
  * Returns the date's log with `body.routine` present. The routine is cloned
  * from the weekday template exactly once; later plan edits never touch it.
+ * Fixed daily stretches and a zeroed set-progress counter are added lazily too.
  */
 export async function ensureDailyRoutine(
   date: string,
   plan: WeeklyPlan,
-  activeHabits: Habit[]
+  activeHabits: Habit[],
+  fixed: DailyFixedStretches
 ): Promise<DailyLog> {
   const log = await ensureDailyLog(date, activeHabits);
-  if (log.body.routine) return log;
+  let next = log;
+  let changed = false;
 
-  const routine = cloneTemplateForDay(plan[weekdayOfKey(date)]);
-  const next: DailyLog = { ...log, body: { ...log.body, routine } };
-  await saveDailyLog(next);
+  if (!next.body.routine) {
+    next = {
+      ...next,
+      body: { ...next.body, routine: cloneTemplateForDay(plan[weekdayOfKey(date)]) }
+    };
+    changed = true;
+  }
+
+  if (!next.body.fixedStretches) {
+    next = {
+      ...next,
+      body: { ...next.body, fixedStretches: cloneFixedStretches(fixed) }
+    };
+    changed = true;
+  }
+
+  if (!next.body.setProgress) {
+    next = {
+      ...next,
+      body: {
+        ...next.body,
+        setProgress: {
+          workout: completedSets(next.body.routine?.workout ?? []),
+          stretches: completedSets(
+            collectStretchBlocks(next.body.routine, next.body.fixedStretches)
+          )
+        }
+      }
+    };
+    changed = true;
+  }
+
+  if (changed) await saveDailyLog(next);
   return next;
 }
 

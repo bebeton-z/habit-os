@@ -5,6 +5,7 @@
   import Body from './screens/Body.svelte';
   import Chats from './screens/Chats.svelte';
   import Settings from './screens/Settings.svelte';
+  import QuickCheckin from './lib/components/QuickCheckin.svelte';
 
   interface Tab {
     id: Screen;
@@ -56,3 +57,5 @@
     </div>
   </nav>
 </div>
+
+<QuickCheckin />

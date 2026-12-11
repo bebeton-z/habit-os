@@ -106,3 +106,12 @@ export function formatHeaderDateKey(key: string, locale = 'en-US'): string {
     day: 'numeric'
   });
 }
+
+/** Compact weekday format used today, e.g. "Fri, Dec 11". */
+export function formatWeekdayDateKey(key: string, locale = 'en-US'): string {
+  return parseDateKey(key).toLocaleDateString(locale, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric'
+  });
+}

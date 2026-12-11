@@ -1,10 +1,16 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
   import type { Habit } from '../db/types';
+  import { longPress } from '../actions/longPress';
   import { getHabitValue, isHabitComplete, stepCounter, toggleCheck, toggleRelapse } from '../state/today.svelte';
   import Icon from './Icon.svelte';
 
-  let { habit }: { habit: Habit } = $props();
+  let {
+    habit,
+    onEdit
+  }: {
+    habit: Habit;
+    onEdit: (habit: Habit) => void;
+  } = $props();
 
   const value = $derived(getHabitValue(habit));
   const done = $derived(isHabitComplete(habit));
@@ -12,51 +18,31 @@
   const clean = $derived(value !== false);
   const count = $derived(typeof value === 'number' ? value : 0);
   const target = $derived(Math.max(1, habit.target ?? 1));
+  const isPriority = $derived(habit.priority === 2);
 
-  let longPressTimer: ReturnType<typeof setTimeout> | null = null;
-  let suppressTimer: ReturnType<typeof setTimeout> | null = null;
-  let suppressClick = false;
-
-  function cancelLongPress(): void {
-    if (longPressTimer) {
-      clearTimeout(longPressTimer);
-      longPressTimer = null;
-    }
+  function edit(): void {
+    onEdit(habit);
   }
-
-  function startLongPress(): void {
-    cancelLongPress();
-    suppressClick = false;
-    longPressTimer = setTimeout(() => {
-      longPressTimer = null;
-      suppressClick = true;
-      toggleRelapse(habit);
-      if (suppressTimer) clearTimeout(suppressTimer);
-      suppressTimer = setTimeout(() => {
-        suppressClick = false;
-      }, 700);
-    }, 450);
-  }
-
-  function handleAvoidClick(event: MouseEvent): void {
-    if (suppressClick) event.preventDefault();
-    // A plain tap does nothing; a long-press logs or undoes the relapse.
-  }
-
-  onDestroy(() => {
-    cancelLongPress();
-    if (suppressTimer) clearTimeout(suppressTimer);
-  });
 </script>
 
 {#if habit.type === 'counter'}
   <div
-    class="flex min-h-14 w-full items-center gap-3 rounded-2xl border px-3 py-2.5 transition-colors {done
+    class="flex min-h-14 w-full select-none items-center gap-3 rounded-2xl border px-3 py-2.5 transition-colors {done
       ? 'border-accent/40 bg-accent/10'
       : 'border-white/5 bg-surface-1'}"
+    use:longPress={edit}
+    role="group"
+    aria-label={`${habit.name}, ${count} of ${target}. Hold the card to edit.`}
   >
     <div class="min-w-0 flex-1">
-      <p class="truncate text-sm font-medium text-slate-100">{habit.name}</p>
+      <p class="flex items-center gap-1.5">
+        <span class="truncate text-sm font-medium text-slate-100">{habit.name}</span>
+        {#if isPriority}
+          <span class="shrink-0 rounded bg-emerald-400/15 px-1 py-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-300">
+            2×
+          </span>
+        {/if}
+      </p>
       <p class="mt-0.5 flex items-center gap-2 text-xs">
         <span class="tabular-nums">
           <span class="font-semibold text-emerald-300">{count}</span>
@@ -86,18 +72,13 @@
     </div>
   </div>
 {:else if habit.type === 'avoid'}
-  <button
-    type="button"
-    class="flex min-h-14 w-full touch-manipulation select-none items-center gap-3 rounded-2xl border px-4 py-3 text-left transition-colors {clean
+  <div
+    class="flex min-h-14 w-full select-none items-center gap-3 rounded-2xl border px-4 py-3 text-left transition-colors {clean
       ? 'border-white/5 bg-surface-1'
       : 'border-rose-500/30 bg-rose-500/10'}"
-    aria-label={`${habit.name}. ${clean ? 'Held today. Hold to log a relapse.' : 'Relapse logged. Hold to undo.'}`}
-    onpointerdown={startLongPress}
-    onpointerup={cancelLongPress}
-    onpointercancel={cancelLongPress}
-    onpointerleave={cancelLongPress}
-    oncontextmenu={(event) => event.preventDefault()}
-    onclick={handleAvoidClick}
+    use:longPress={edit}
+    role="group"
+    aria-label={`${habit.name}. Hold the card to edit. Hold the badge to log a relapse.`}
   >
     <span
       class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors {clean
@@ -108,28 +89,40 @@
     </span>
 
     <span class="min-w-0 flex-1">
-      <span class="block truncate text-sm font-medium text-slate-100">{habit.name}</span>
+      <span class="flex items-center gap-1.5">
+        <span class="truncate text-sm font-medium text-slate-100">{habit.name}</span>
+        {#if isPriority}
+          <span class="shrink-0 rounded bg-emerald-400/15 px-1 py-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-300">
+            2×
+          </span>
+        {/if}
+      </span>
       <span class="mt-0.5 block text-[11px] text-slate-500">
-        {clean ? 'Hold to log a relapse' : 'Hold to undo'}
+        {clean ? 'Hold badge to log a relapse' : 'Hold badge to undo'}
       </span>
     </span>
 
-    <span
-      class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide {clean
+    <button
+      type="button"
+      class="flex h-11 shrink-0 select-none items-center gap-1 rounded-full px-2.5 text-[10px] font-semibold uppercase tracking-wide transition-transform active:scale-95 {clean
         ? 'bg-accent/15 text-emerald-300'
         : 'bg-rose-500/15 text-rose-300'}"
+      use:longPress={() => toggleRelapse(habit)}
+      aria-label={clean ? 'Hold to log a relapse' : 'Hold to undo the relapse'}
     >
+      <Icon name="shield" size={12} />
       {clean ? 'Clean' : 'Relapse'}
-    </span>
-  </button>
+    </button>
+  </div>
 {:else}
   <button
     type="button"
-    class="flex min-h-14 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition-transform active:scale-[0.99] {done
+    class="flex min-h-14 w-full select-none items-center gap-3 rounded-2xl border px-4 py-3 text-left transition-transform active:scale-[0.99] {done
       ? 'border-accent/40 bg-accent/10'
       : 'border-white/5 bg-surface-1'}"
+    use:longPress={edit}
     aria-pressed={checked}
-    aria-label={`${habit.name}${checked ? ', completed' : ', not completed'}`}
+    aria-label={`${habit.name}${checked ? ', completed' : ', not completed'}. Hold the card to edit.`}
     onclick={() => toggleCheck(habit)}
   >
     <span
@@ -140,8 +133,13 @@
       <Icon name="check" size={16} />
     </span>
 
-    <span class="min-w-0 flex-1">
-      <span class="block truncate text-sm font-medium text-slate-100">{habit.name}</span>
+    <span class="flex min-w-0 flex-1 items-center gap-1.5">
+      <span class="truncate text-sm font-medium text-slate-100">{habit.name}</span>
+      {#if isPriority}
+        <span class="shrink-0 rounded bg-emerald-400/15 px-1 py-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-300">
+          2×
+        </span>
+      {/if}
     </span>
   </button>
 {/if}

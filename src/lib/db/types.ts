@@ -14,6 +14,8 @@ export interface Habit {
   active: boolean;
   /** Manual order inside the habit's time slot (ascending). */
   order?: number;
+  /** Daily completion weight: `2` counts twice toward the completion ring. */
+  priority?: 1 | 2;
 }
 
 export type WakeState = 'heavy' | 'normal' | 'refreshed';
@@ -54,6 +56,37 @@ export interface StretchGroups {
   night: RoutineBlock[];
 }
 
+/** Fixed daily routines that render inside Stretches on every date. */
+export interface DailyFixedStretches {
+  wakeUp: RoutineBlock[];
+  bedtime: RoutineBlock[];
+}
+
+/** One-day set progress for routines, stored inside the daily log. */
+export interface RoutineSetProgress {
+  workout: number;
+  stretches: number;
+}
+
+export type CompletionWeight = 1 | 2;
+
+/** Weights captured when a day was scored, so past percentages never shift. */
+export interface CompletionWeights {
+  habits: Record<string, CompletionWeight>;
+  /** Present only when that section was scheduled on the day. */
+  workout?: CompletionWeight;
+  stretches?: CompletionWeight;
+}
+
+/** Immutable completion snapshot persisted inside `dailyLogs[date]`. */
+export interface CompletionSnapshot {
+  /** Integer 0–100. */
+  pct: number;
+  totalWeight: number;
+  weights: CompletionWeights;
+  updatedAt: number;
+}
+
 /** A weekday template (and the shape of a cloned daily routine). */
 export interface DayTemplate {
   workout: RoutineBlock[];
@@ -75,6 +108,10 @@ export interface DailyLogBody {
   weight?: number;
   /** Lazy one-time clone of the weekday template; independent afterwards. */
   routine?: DayTemplate;
+  /** Fixed daily Wake-up / Bedtime stretches cloned once from settings. */
+  fixedStretches?: DailyFixedStretches;
+  /** Sets completed per section for this date, independent of block checks. */
+  setProgress?: RoutineSetProgress;
   /** Freeform note, editable on any date. */
   note?: string;
 }
@@ -85,6 +122,8 @@ export interface DailyLog {
   /** `avoid` habits default to `true`; `check` to `false`; `counter` to `0`. */
   habits: Record<string, boolean | number>;
   body: DailyLogBody;
+  /** Frozen completion percentage + weights captured for this date. */
+  completion?: CompletionSnapshot;
 }
 
 export type GoalKind = 'physique' | 'general';

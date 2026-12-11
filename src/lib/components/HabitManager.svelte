@@ -14,7 +14,16 @@
   } from '../state/today.svelte';
   import Icon from './Icon.svelte';
 
-  let { open = false, onClose }: { open?: boolean; onClose: () => void } = $props();
+  let {
+    open = false,
+    editHabit = null,
+    onClose
+  }: {
+    open?: boolean;
+    /** When set while opening, the sheet jumps straight into that habit's form. */
+    editHabit?: Habit | null;
+    onClose: () => void;
+  } = $props();
 
   type View = 'list' | 'form';
 
@@ -50,6 +59,7 @@
   let type = $state<HabitType>('check');
   let target = $state(1);
   let slot = $state<HabitSlot>('any');
+  let priority = $state<1 | 2>(1);
 
   const activeHabits = $derived(sortHabits(todayState.allHabits.filter((habit) => habit.active)));
   const archivedHabits = $derived(
@@ -68,6 +78,10 @@
   });
 
   $effect(() => {
+    if (open && editHabit) startEdit(editHabit);
+  });
+
+  $effect(() => {
     if (!open) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -82,6 +96,7 @@
     type = 'check';
     target = 1;
     slot = 'any';
+    priority = 1;
     formError = null;
     view = 'form';
   }
@@ -92,6 +107,7 @@
     type = habit.type;
     target = Math.max(1, habit.target ?? 1);
     slot = habit.slot;
+    priority = habit.priority === 2 ? 2 : 1;
     formError = null;
     view = 'form';
   }
@@ -111,7 +127,8 @@
       name: name.trim(),
       type,
       target: type === 'counter' ? target : undefined,
-      slot
+      slot,
+      priority
     };
 
     try {
@@ -200,7 +217,8 @@
                   <p class="truncate text-sm font-medium text-slate-100">{habit.name}</p>
                   <p class="mt-0.5 text-[11px] text-slate-400">
                     {TYPE_LABELS[habit.type]} · {SLOT_LABELS[habit.slot]}{#if habit.type === 'counter'}
-                      · target {habit.target ?? 1}{/if}
+                      · target {habit.target ?? 1}{/if}{#if habit.priority === 2}
+                      · 2× weight{/if}
                   </p>
                 </div>
 
@@ -362,6 +380,28 @@
                 </button>
               {/each}
             </div>
+          </fieldset>
+
+          <fieldset>
+            <legend class="text-xs font-medium text-slate-400">Daily weight</legend>
+            <div class="mt-1.5 grid grid-cols-2 gap-2">
+              {#each [1, 2] as option (option)}
+                <button
+                  type="button"
+                  class="min-h-11 rounded-xl border px-2 text-xs font-medium transition-colors {priority ===
+                  option
+                    ? 'border-accent/60 bg-accent/10 text-emerald-200'
+                    : 'border-white/10 bg-surface-2 text-slate-300'}"
+                  aria-pressed={priority === option}
+                  onclick={() => (priority = option === 2 ? 2 : 1)}
+                >
+                  {option}× weight
+                </button>
+              {/each}
+            </div>
+            <p class="mt-1.5 text-[11px] leading-5 text-slate-500">
+              2× counts twice toward the daily completion ring.
+            </p>
           </fieldset>
 
           {#if formError}

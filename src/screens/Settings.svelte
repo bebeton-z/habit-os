@@ -11,6 +11,7 @@
     setSoundEnabled
   } from '../lib/state/feedback.svelte';
   import { loadGoals, goalsState, currentGoalText, currentGoalDate, saveGoal } from '../lib/state/goals.svelte';
+  import { loadProfile, profileState, setUserName } from '../lib/state/profile.svelte';
 
   const SELF_TEST_KEY = 'diag:self-test';
 
@@ -18,6 +19,10 @@
   let storedAt = $state<string | null>(null);
   let busy = $state(false);
   let error = $state<string | null>(null);
+
+  let nameDraft = $state('');
+  let nameSaving = $state(false);
+  let nameError = $state<string | null>(null);
 
   let physiqueDraft = $state('');
   let generalDraft = $state('');
@@ -34,6 +39,9 @@
   );
   const generalChanged = $derived(
     generalDraft.trim().length > 0 && generalDraft.trim() !== generalCurrent
+  );
+  const nameChanged = $derived(
+    nameDraft.trim().length > 0 && nameDraft.trim() !== profileState.name
   );
 
   const storedAtLabel = $derived(
@@ -71,6 +79,9 @@
   onMount(() => {
     hapticsSupported = isHapticsSupported();
     void refresh();
+    void loadProfile().then(() => {
+      nameDraft = profileState.name;
+    });
     void loadGoals().then(() => {
       physiqueDraft = currentGoalText('physique');
       generalDraft = currentGoalText('general');
@@ -126,6 +137,22 @@
     }
     generalSaving = false;
   }
+
+  async function handleNameSave(): Promise<void> {
+    if (nameSaving || !nameChanged) return;
+    nameSaving = true;
+    nameError = null;
+    try {
+      await setUserName(nameDraft);
+      nameDraft = profileState.name;
+      playClick();
+      pulse();
+    } catch (cause) {
+      nameError = cause instanceof Error ? cause.message : String(cause);
+    } finally {
+      nameSaving = false;
+    }
+  }
 </script>
 
 <section class="space-y-4 pt-[calc(0.75rem_+_env(safe-area-inset-top))]">
@@ -138,6 +165,44 @@
       Configure your goals, API keys, and backup. All data stays on your device.
     </p>
   </header>
+
+  <div class="rounded-2xl border border-white/5 bg-surface-1 p-5">
+    <div class="flex items-center gap-2">
+      <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-400/10 text-emerald-300">
+        <Icon name="today" size={16} />
+      </span>
+      <h2 class="text-sm font-semibold text-slate-200">Your name</h2>
+    </div>
+    <p class="mt-2 text-sm leading-6 text-slate-400">
+      Shown in the Today greeting. Everything stays on this device.
+    </p>
+
+    <div class="mt-3 flex gap-2">
+      <input
+        type="text"
+        id="user-name-input"
+        class="flex-1 min-h-12 rounded-xl border border-white/10 bg-surface-2 px-3 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-accent/60"
+        placeholder="Your name"
+        autocomplete="off"
+        maxlength={40}
+        bind:value={nameDraft}
+      />
+      <button
+        type="button"
+        class="min-h-12 px-4 rounded-xl bg-accent text-sm font-semibold text-slate-950 transition-transform active:scale-[0.98] disabled:opacity-40"
+        disabled={nameSaving || !nameChanged}
+        onclick={handleNameSave}
+      >
+        {nameSaving ? 'Saving…' : 'Save'}
+      </button>
+    </div>
+
+    {#if nameError}
+      <p class="mt-3 rounded-lg bg-red-500/10 px-3 py-2 text-xs leading-5 text-red-300" role="alert">
+        {nameError}
+      </p>
+    {/if}
+  </div>
 
   <div class="rounded-2xl border border-white/5 bg-surface-1 p-4">
     <div class="flex items-center gap-2">

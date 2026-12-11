@@ -3,15 +3,28 @@
   import { flip } from 'svelte/animate';
   import HabitCard from '../lib/components/HabitCard.svelte';
   import HabitManager from '../lib/components/HabitManager.svelte';
+  import CardSettingsSheet from '../lib/components/CardSettingsSheet.svelte';
+  import TodayRoutineCard from '../lib/components/TodayRoutineCard.svelte';
   import Icon from '../lib/components/Icon.svelte';
   import ProgressRing from '../lib/components/ProgressRing.svelte';
   import { sortHabits } from '../lib/db/habits';
-  import type { HabitSlot } from '../lib/db/types';
-  import { formatHeaderDateKey, todayKey } from '../lib/date';
+  import type { Habit, HabitSlot } from '../lib/db/types';
+  import { addDaysToKey, formatWeekdayDateKey, todayKey } from '../lib/date';
+  import { playClick } from '../lib/feedback/audio';
+  import { pulse } from '../lib/feedback/haptics';
   import { SLOT_LABELS, SLOT_ORDER, slotForHour } from '../lib/habit-slots';
-  import { completion, loadToday, todayState } from '../lib/state/today.svelte';
-  import { workoutCompletion, stretchCompletion } from '../lib/routine';
-  import { appState, goTo } from '../lib/state/app.svelte';
+  import { stretchSetCounts, workoutSetCounts } from '../lib/completion';
+  import {
+    MAX_PAST_DAYS,
+    loadToday,
+    refreshTodayCompletion,
+    shiftViewDate,
+    stepRoutineSets,
+    todayState,
+    viewedCompletion
+  } from '../lib/state/today.svelte';
+  import { loadProfile, profileState } from '../lib/state/profile.svelte';
+  import { goTo } from '../lib/state/app.svelte';
 
   const SLOT_GROUPS: { slot: HabitSlot; label: string }[] = SLOT_ORDER.map((slot) => ({
     slot,
@@ -19,15 +32,18 @@
   }));
 
   let managerOpen = $state(false);
+  let managerHabit = $state<Habit | null>(null);
+  let cardSheetKind = $state<'workout' | 'stretches' | null>(null);
   let now = $state(new Date());
 
-  const activeHabits = $derived(
-    todayState.allHabits.filter((habit) => habit.active)
-  );
-  const stats = $derived(completion(activeHabits));
-  const percent = $derived(stats.total === 0 ? 0 : Math.round((stats.done / stats.total) * 100));
+  const activeHabits = $derived(todayState.allHabits.filter((habit) => habit.active));
+  const snapshot = $derived(viewedCompletion());
+  const percent = $derived(snapshot?.pct ?? 0);
   const currentSlot = $derived(slotForHour(now.getHours()));
-  const hasActiveHabits = $derived(todayState.allHabits.some((habit) => habit.active));
+  const isPastView = $derived(todayState.viewDate !== todayState.dateKey);
+  const earliestView = $derived(addDaysToKey(todayState.dateKey, -MAX_PAST_DAYS));
+  const canGoBack = $derived(todayState.viewDate > earliestView);
+  const canGoForward = $derived(todayState.viewDate < todayState.dateKey);
   const groups = $derived(
     SLOT_GROUPS.map((group) => ({
       ...group,
@@ -35,21 +51,23 @@
     })).filter((group) => group.habits.length > 0)
   );
 
-  const workoutCompletionData = $derived(
-    todayState.log ? workoutCompletion(todayState.log.body.routine) : { done: 0, total: 0 }
+  const workoutCounts = $derived(
+    todayState.log ? workoutSetCounts(todayState.log) : { done: 0, total: 0 }
   );
-  const stretchCompletionData = $derived(
-    todayState.log ? stretchCompletion(todayState.log.body.routine) : { done: 0, total: 0 }
+  const stretchCounts = $derived(
+    todayState.log ? stretchSetCounts(todayState.log) : { done: 0, total: 0 }
   );
-  const workoutDone = $derived(workoutCompletionData.done === workoutCompletionData.total && workoutCompletionData.total > 0);
-  const stretchDone = $derived(stretchCompletionData.done === stretchCompletionData.total && stretchCompletionData.total > 0);
 
   onMount(() => {
+    void loadProfile();
     void loadToday();
 
     const tick = setInterval(() => {
       now = new Date();
-      if (todayState.dateKey !== todayKey()) void loadToday();
+      if (todayState.dateKey !== todayKey()) {
+        now = new Date();
+        void loadToday();
+      }
     }, 30_000);
 
     const onVisible = (): void => {
@@ -68,6 +86,40 @@
   function navigateToBody(): void {
     goTo('body');
   }
+
+  function openHabitEditor(habit: Habit): void {
+    managerHabit = habit;
+    managerOpen = true;
+    playClick();
+    pulse();
+  }
+
+  function closeHabitEditor(): void {
+    managerOpen = false;
+    managerHabit = null;
+  }
+
+  function openCardSettings(kind: 'workout' | 'stretches'): void {
+    cardSheetKind = kind;
+    playClick();
+    pulse();
+  }
+
+  function onPriorityChanged(): void {
+    refreshTodayCompletion();
+  }
+
+  function goPreviousDay(): void {
+    if (!canGoBack) return;
+    playClick();
+    void shiftViewDate(-1);
+  }
+
+  function goNextDay(): void {
+    if (!canGoForward) return;
+    playClick();
+    void shiftViewDate(1);
+  }
 </script>
 
 <section class="space-y-4 pb-10 pt-[calc(0.75rem_+_env(safe-area-inset-top))]">
@@ -81,33 +133,60 @@
           type="button"
           class="-my-2 flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 transition-transform active:scale-90"
           aria-label="Manage habits"
-          onclick={() => (managerOpen = true)}
+          onclick={() => {
+            managerHabit = null;
+            managerOpen = true;
+          }}
         >
           <Icon name="pencil" size={18} />
         </button>
       </div>
       <h1 class="mt-1 truncate text-lg font-semibold text-slate-100">
-        {formatHeaderDateKey(todayState.dateKey)}
+        Hello, {profileState.name}!
       </h1>
-      <p class="mt-1 text-xs tabular-nums text-slate-400">
-        {stats.done} of {stats.total} completed
-      </p>
-      <span
-        class="mt-2 inline-flex items-center gap-1 rounded-full border border-accent/20 bg-accent/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-emerald-300"
-      >
-        <Icon name="clock" size={12} />
-        {SLOT_LABELS[currentSlot]} now
-      </span>
+      <div class="mt-1 flex items-center gap-1">
+        <button
+          type="button"
+          class="-ml-3 -my-2 flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 transition-transform active:scale-90 disabled:opacity-25"
+          aria-label="Previous day"
+          disabled={!canGoBack}
+          onclick={goPreviousDay}
+        >
+          <Icon name="chevronLeft" size={16} />
+        </button>
+        <p class="text-xs tabular-nums text-slate-400">
+          {formatWeekdayDateKey(todayState.viewDate)}
+        </p>
+        <button
+          type="button"
+          class="-mr-3 -my-2 flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 transition-transform active:scale-90 disabled:opacity-25"
+          aria-label="Next day"
+          disabled={!canGoForward}
+          onclick={goNextDay}
+        >
+          <Icon name="chevronRight" size={16} />
+        </button>
+      </div>
+      {#if isPastView}
+        <span
+          class="mt-1 inline-flex items-center gap-1 rounded-full border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-300"
+        >
+          <Icon name="calendar" size={11} />
+          Editing past day
+        </span>
+      {/if}
     </div>
 
     <div class="flex items-center gap-3">
       <ProgressRing percent={percent} size={72} stroke={6} />
-      <div class="flex min-h-10 w-1 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-1 text-center" role="img" aria-label={`${todayState.streak} day streak`}>
-        <span class="flex items-center gap-1 text-xs font-semibold text-emerald-300">
-          <Icon name="flame" size={12} />
-          {todayState.streak}
-        </span>
-      </div>
+      <span
+        class="inline-flex items-center gap-1.5 px-2.5 py-1 w-fit whitespace-nowrap shrink-0 rounded-full border border-emerald-400/30 bg-emerald-400/10 text-xs font-semibold text-emerald-300"
+        role="img"
+        aria-label={`${todayState.streak} day streak`}
+      >
+        <Icon name="flame" size={12} />
+        {todayState.streak}
+      </span>
     </div>
   </header>
 
@@ -131,79 +210,47 @@
         <div class="h-[64px] animate-pulse rounded-2xl border border-white/5 bg-surface-1"></div>
       {/each}
     </div>
-  {:else if stats.total === 0}
-    <div class="rounded-2xl border border-dashed border-white/10 bg-surface-1 p-6 text-center">
-      <p class="text-sm font-medium text-slate-200">No habits yet</p>
-      <p class="mx-auto mt-1 max-w-[16rem] text-xs leading-5 text-slate-400">
-        Create your first habit to start tracking. Everything stays on this device.
-      </p>
-      <button
-        type="button"
-        class="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-accent px-4 text-sm font-semibold text-slate-950 transition-transform active:scale-95"
-        onclick={() => (managerOpen = true)}
-      >
-        <Icon name="plus" size={16} />
-        Create a habit
-      </button>
-    </div>
   {:else}
     <div class="space-y-3">
-      <button
-        type="button"
-        class="flex items-center gap-3 rounded-2xl border border-amber-400/20 bg-amber-400/5 px-3 py-3 transition-transform active:scale-[0.99]"
-        onclick={navigateToBody}
-        aria-label={`Workout: ${workoutCompletionData.done}/${workoutCompletionData.total} blocks complete`}
-      >
-        <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 text-amber-300">
-          <Icon name="dumbbell" size={20} />
-        </span>
-        <div class="min-w-0 flex-1">
-          <p class="flex items-center gap-1.5">
-            <span class="text-sm font-medium text-slate-100">Workout</span>
-            {#if workoutCompletionData.total > 0}
-              <span class="text-[11px] tabular-nums text-slate-400">
-                {workoutCompletionData.done}/{workoutCompletionData.total}
-              </span>
-            {/if}
-          </p>
-          <p class="mt-0.5 truncate text-xs text-slate-400">
-            {workoutDone ? 'All blocks completed' : workoutCompletionData.total === 0 ? 'No workout scheduled' : 'Tap to view and log'}
-          </p>
-        </div>
-        <span class="shrink-0 flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide {workoutDone ? 'bg-emerald-400/15 text-emerald-300' : 'bg-white/5 text-slate-400'}">
-          <Icon name={workoutDone ? 'check' : 'chevronDown'} size={12} />
-          {workoutDone ? 'Done' : 'View'}
-        </span>
-      </button>
-
-      <button
-        type="button"
-        class="flex items-center gap-3 rounded-2xl border border-sky-400/20 bg-sky-400/5 px-3 py-3 transition-transform active:scale-[0.99]"
-        onclick={navigateToBody}
-        aria-label={`Stretches: ${stretchCompletionData.done}/${stretchCompletionData.total} blocks complete`}
-      >
-        <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-400/15 text-sky-300">
-          <Icon name="stretch" size={20} />
-        </span>
-        <div class="min-w-0 flex-1">
-          <p class="flex items-center gap-1.5">
-            <span class="text-sm font-medium text-slate-100">Stretches</span>
-            {#if stretchCompletionData.total > 0}
-              <span class="text-[11px] tabular-nums text-slate-400">
-                {stretchCompletionData.done}/{stretchCompletionData.total}
-              </span>
-            {/if}
-          </p>
-          <p class="mt-0.5 truncate text-xs text-slate-400">
-            {stretchDone ? 'All blocks completed' : stretchCompletionData.total === 0 ? 'No stretches scheduled' : 'Tap to view and log'}
-          </p>
-        </div>
-        <span class="shrink-0 flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide {stretchDone ? 'bg-emerald-400/15 text-emerald-300' : 'bg-white/5 text-slate-400'}">
-          <Icon name={stretchDone ? 'check' : 'chevronDown'} size={12} />
-          {stretchDone ? 'Done' : 'View'}
-        </span>
-      </button>
+      <TodayRoutineCard
+        title="Workout"
+        tone="workout"
+        doneSets={workoutCounts.done}
+        totalSets={workoutCounts.total}
+        onStep={(delta) => stepRoutineSets('workout', delta)}
+        onOpen={navigateToBody}
+        onSettings={() => openCardSettings('workout')}
+      />
+      <TodayRoutineCard
+        title="Stretches"
+        tone="stretches"
+        doneSets={stretchCounts.done}
+        totalSets={stretchCounts.total}
+        onStep={(delta) => stepRoutineSets('stretches', delta)}
+        onOpen={navigateToBody}
+        onSettings={() => openCardSettings('stretches')}
+      />
     </div>
+
+    {#if activeHabits.length === 0}
+      <div class="rounded-2xl border border-dashed border-white/10 bg-surface-1 p-6 text-center">
+        <p class="text-sm font-medium text-slate-200">No habits yet</p>
+        <p class="mx-auto mt-1 max-w-[16rem] text-xs leading-5 text-slate-400">
+          Create your first habit to start tracking. Everything stays on this device.
+        </p>
+        <button
+          type="button"
+          class="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-accent px-4 text-sm font-semibold text-slate-950 transition-transform active:scale-95"
+          onclick={() => {
+            managerHabit = null;
+            managerOpen = true;
+          }}
+        >
+          <Icon name="plus" size={16} />
+          Create a habit
+        </button>
+      </div>
+    {/if}
 
     <div class="space-y-5 mt-2">
       {#each groups as group (group.slot)}
@@ -228,7 +275,7 @@
           <div class="space-y-2">
             {#each group.habits as habit (habit.id)}
               <div animate:flip={{ duration: 200 }}>
-                <HabitCard {habit} />
+                <HabitCard {habit} onEdit={openHabitEditor} />
               </div>
             {/each}
           </div>
@@ -238,4 +285,11 @@
   {/if}
 </section>
 
-<HabitManager open={managerOpen} onClose={() => (managerOpen = false)} />
+<HabitManager open={managerOpen} editHabit={managerHabit} onClose={closeHabitEditor} />
+
+<CardSettingsSheet
+  open={cardSheetKind !== null}
+  kind={cardSheetKind ?? 'workout'}
+  onClose={() => (cardSheetKind = null)}
+  onChanged={onPriorityChanged}
+/>

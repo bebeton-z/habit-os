@@ -238,3 +238,61 @@ Verified: toggling a habit in Chrome writes successfully with a clean console, s
 2. Open Body -> Weekly plan on today's weekday, add an exercise to the workout template with nothing checked today; close and confirm Today/Body show it immediately. Check a block, edit the template again, and confirm the `Sync today from template` button appears and copying resets checks.
 3. Heatmap: the title/date range stay fixed and the grid scrolls sideways, starting at today.
 4. Body: add/superset buttons fit one compact row; no title collides with the Android status bar on any tab.
+
+---
+
+## Feature — Daily core upgrade (2026-12-11)
+
+| File | Change |
+|---|---|
+| `src/lib/completion.ts` | **New.** Weighted completion engine: `habitProgress`, `computeCompletion`, `rescoreCompletion` (frozen weights), `workoutSetCounts`, `stretchSetCounts`. |
+| `src/lib/db/types.ts` | `Habit.priority`, `DailyFixedStretches`, `RoutineSetProgress`, `CompletionWeights`, `CompletionSnapshot`; `DailyLogBody.fixedStretches` / `.setProgress`; `DailyLog.completion`. |
+| `src/lib/routine.ts` | `emptyFixedStretches`, `templateBlocks`, `cloneFixedStretches`, `totalSets`, `completedSets`, `collectStretchBlocks`, `normalizeFixedStretches`; `stretchCompletion` now includes the fixed groups. |
+| `src/lib/db/fixedStretches.ts` | **New.** `getDailyFixedStretches` / `saveDailyFixedStretches` (settings key `dailyFixedStretches`). |
+| `src/lib/db/dailyLogs.ts` | `ensureDailyRoutine` also lazily adds `body.fixedStretches` and a set-progress counter seeded from checked blocks. |
+| `src/lib/state/priorities.svelte.ts` | **New.** `priorityState` + `loadPriorities` / setters for the two card weights. |
+| `src/lib/state/profile.svelte.ts` | **New.** `profileState.name` (default `Jaasiel`), `loadProfile`, `setUserName`. |
+| `src/lib/state/today.svelte.ts` | Rewritten around `viewDate`: day navigation, past-day editing, weighted completion persistence, routine set stepping, `priority` in `HabitDraft`, `priority`-aware habit CRUD. |
+| `src/lib/state/body.svelte.ts` | Fixed stretch sections (`wakeUp` / `bedtime`), delta-based `setProgress` on block toggle, completion snapshot on every write, set totals reconciled when the routine shrinks. |
+| `src/lib/actions/longPress.ts` | **New.** 450 ms hold action with move/scroll cancel, nested-button guard, and post-hold click suppression. |
+| `src/lib/components/HabitCard.svelte` | Long-press opens the editor; `avoid` relapse stays on the right-side badge; `2×` marker. |
+| `src/lib/components/HabitManager.svelte` | `editHabit` prop (opens straight into the form) and a `1×` / `2×` weight control. |
+| `src/lib/components/TodayRoutineCard.svelte` | **New.** Full-width Workout / Stretches card with `doneSets/totalSets`, `-1`/`+1` steppers, double-tap to Body, long-press for settings. |
+| `src/lib/components/CardSettingsSheet.svelte` | **New.** Minimal card sheet with the single `2× Priority` toggle. |
+| `src/lib/components/QuickCheckin.svelte` | **New.** Launch-time bottom sheet for the unanswered time-of-day check-in (`Later` dismiss, auto-close). |
+| `src/lib/components/ProgressRing.svelte` | Integer-only center; accessibility label now says "of the day's plan". |
+| `src/lib/components/Icon.svelte` | `chevronLeft` / `chevronRight`. |
+| `src/lib/date.ts` | `formatWeekdayDateKey` (`Fri, Dec 11`). |
+| `src/screens/Today.svelte` | Greeting header, weekday date line, day navigation + past-day badge, routine cards, long-press editing; routine cards now show even with zero habits. |
+| `src/screens/Body.svelte` | Wake-up / Bedtime fixed stretch sections with set-based totals. |
+| `src/screens/Settings.svelte` | "Your name" card bound to `profileState`. |
+| `src/App.svelte`, `src/main.ts` | Mount `QuickCheckin`; hydrate profile and priorities on boot. |
+
+### Data / schema
+
+- IndexedDB stays **v3** — no migration. Everything new is an optional field inside existing `settings` / `dailyLogs` values and is created lazily.
+- New settings keys: `userName`, `workoutPriority2x`, `stretchesPriority2x`, `dailyFixedStretches`.
+
+### Behavior notes
+
+- Completion is weighted (`1×` / `2×`) across active habits plus scheduled Workout/Stretches; counters contribute `current/target` and routines `doneSets/totalSets`, so the ring moves proportionally.
+- Each day stores its own `completion` snapshot (pct + weights). Editing habits, weights, or templates later changes today only, never a scored past day. Legacy days without a snapshot are scored once from the current configuration.
+- Today can browse and edit up to 7 days back; the streak stays habit-based per `docs/SPEC.md`.
+
+### Known limitations
+
+- A past day that was never logged is created with today's habit set on first edit (archived habits are not retro-added).
+- Changing the routine structure today can shrink `setProgress`; progress is clamped, never inflated.
+- `QuickCheckin` reads the time slot once per page load; leaving the app open across a slot boundary needs a reload (or a visibility change) to prompt the next check-in.
+
+### Manual verification on Android (Chrome, installed PWA)
+
+1. Open Today: greeting, weekday date, ring integer, streak badge (no clipped digits).
+2. Hold a habit card ~0.5 s → editor opens; for an `avoid` habit, hold the right badge instead → relapse toggles and the ring drops.
+3. Hold the Workout card → `2× Priority` sheet; enable it, close, add a workout block on Body, then use `+1` / `-1` on the card and watch the ring change.
+4. Double-tap the Workout card → Body opens (single tap does nothing).
+5. Tap `<` on Today → yesterday with `Editing past day`; tick a habit, return with `>`, and confirm today's percentage did not change. Change a habit's weight afterwards and confirm yesterday still shows its old percentage.
+6. Add a Wake-up stretch on Body → it appears on Today inside Stretches and counts toward the set total.
+7. Settings → change "Your name" → Today greeting updates immediately.
+8. Next time-of-day window: reopen the app before answering and confirm the quick check-in sheet appears, `Later` dismisses it, and answering both fields closes it.
+

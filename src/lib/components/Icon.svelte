@@ -23,6 +23,8 @@
     | 'trash'
     | 'chevronDown'
     | 'chevronUp'
+    | 'chevronLeft'
+    | 'chevronRight'
     | 'note'
     | 'weight'
     | 'dumbbell'
@@ -104,6 +106,10 @@
     <path d="M6 9l6 6 6-6" />
   {:else if name === 'chevronUp'}
     <path d="M6 15l6-6 6 6" />
+  {:else if name === 'chevronLeft'}
+    <path d="M15 6l-6 6 6 6" />
+  {:else if name === 'chevronRight'}
+    <path d="M9 6l6 6-6 6" />
   {:else if name === 'note'}
     <path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h4" />
   {:else if name === 'weight'}

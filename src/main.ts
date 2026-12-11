@@ -4,6 +4,8 @@ import App from './App.svelte';
 import { installAudioUnlock } from './lib/feedback/audio';
 import { installHapticsUnlock } from './lib/feedback/haptics';
 import { loadFeedbackPrefs } from './lib/state/feedback.svelte';
+import { loadProfile } from './lib/state/profile.svelte';
+import { loadPriorities } from './lib/state/priorities.svelte';
 
 const target = document.getElementById('app');
 if (!target) {
@@ -17,5 +19,7 @@ const app = mount(App, { target });
 installAudioUnlock();
 installHapticsUnlock();
 void loadFeedbackPrefs();
+void loadProfile();
+void loadPriorities();
 
 export default app;
