@@ -12,6 +12,7 @@
   import { loadProfile, profileState, setUserName } from '../lib/state/profile.svelte';
   import { goBack, goTo } from '../lib/state/app.svelte';
   import { aiState, clearAiKey, loadAiKey, saveAiKey } from '../lib/state/ai.svelte';
+  import { exportFullBackup, exportGranularCsv } from '../lib/sync/export';
 
   let nameDraft = $state('');
   let nameSaving = $state(false);
@@ -29,6 +30,11 @@
   let keyVisible = $state(false);
   let keySaving = $state(false);
   let keyError = $state<string | null>(null);
+
+  let exportingCsv = $state(false);
+  let exportingJson = $state(false);
+  let exportNote = $state<string | null>(null);
+  let exportError = $state<string | null>(null);
 
   const physiqueCurrent = $derived(currentGoalText('physique'));
   const generalCurrent = $derived(currentGoalText('general'));
@@ -157,6 +163,40 @@
       keyError = cause instanceof Error ? cause.message : String(cause);
     } finally {
       keySaving = false;
+    }
+  }
+
+  async function handleExportCsv(): Promise<void> {
+    if (exportingCsv) return;
+    exportingCsv = true;
+    exportError = null;
+    exportNote = null;
+    try {
+      const filename = await exportGranularCsv();
+      exportNote = `Saved ${filename}`;
+      playClick();
+      pulse();
+    } catch (cause) {
+      exportError = cause instanceof Error ? cause.message : String(cause);
+    } finally {
+      exportingCsv = false;
+    }
+  }
+
+  async function handleExportJson(): Promise<void> {
+    if (exportingJson) return;
+    exportingJson = true;
+    exportError = null;
+    exportNote = null;
+    try {
+      const filename = await exportFullBackup();
+      exportNote = `Saved ${filename}`;
+      playClick();
+      pulse();
+    } catch (cause) {
+      exportError = cause instanceof Error ? cause.message : String(cause);
+    } finally {
+      exportingJson = false;
     }
   }
 </script>
@@ -365,6 +405,49 @@
 
   <div class="rounded-2xl border border-white/5 bg-surface-1 p-5">
     <div class="flex items-center gap-2">
+      <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-400/10 text-sky-300">
+        <Icon name="down" size={16} />
+      </span>
+      <h2 class="text-sm font-semibold text-slate-200">Data & export</h2>
+    </div>
+    <p class="mt-2 text-sm leading-6 text-slate-400">
+      Download a clean per-set CSV for spreadsheets, Python, or an external AI, or save a complete
+      JSON backup. Files are created on this device; nothing is uploaded.
+    </p>
+
+    <div class="mt-3 space-y-2">
+      <button
+        type="button"
+        class="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-slate-950 transition-transform active:scale-[0.98] disabled:opacity-50"
+        disabled={exportingCsv}
+        onclick={() => void handleExportCsv()}
+      >
+        <Icon name="down" size={16} />
+        {exportingCsv ? 'Building CSV…' : 'Export Granular CSV'}
+      </button>
+      <button
+        type="button"
+        class="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-surface-2 px-4 text-sm font-semibold text-slate-200 transition-transform active:scale-[0.98] disabled:opacity-50"
+        disabled={exportingJson}
+        onclick={() => void handleExportJson()}
+      >
+        <Icon name="archive" size={16} />
+        {exportingJson ? 'Building backup…' : 'Export Full Backup (JSON)'}
+      </button>
+    </div>
+
+    {#if exportNote}
+      <p class="mt-2 text-[11px] leading-4 text-emerald-300" role="status">{exportNote}</p>
+    {/if}
+    {#if exportError}
+      <p class="mt-2 rounded-lg bg-red-500/10 px-3 py-2 text-xs leading-5 text-red-300" role="alert">
+        {exportError}
+      </p>
+    {/if}
+  </div>
+
+  <div class="rounded-2xl border border-white/5 bg-surface-1 p-5">
+    <div class="flex items-center gap-2">
       <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-400/10 text-amber-300">
         <Icon name="weight" size={16} />
       </span>
@@ -481,7 +564,7 @@
     <h2 class="text-sm font-semibold text-slate-200">Coming soon</h2>
     <ul class="mt-2 space-y-1.5 text-sm text-slate-400">
       <li>Google Drive backup (via Apps Script)</li>
-      <li>Export / Import JSON</li>
+      <li>Restore from a JSON backup</li>
     </ul>
   </div>
 </section>

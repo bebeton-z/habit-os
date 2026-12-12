@@ -6,7 +6,8 @@
     bodyState,
     completeSessionSet,
     nextSessionItem,
-    sessionItems
+    sessionItems,
+    undoSessionSet
   } from '../state/body.svelte';
   import { closeSession, sessionState } from '../state/session.svelte';
 
@@ -16,8 +17,12 @@
   let phase = $state<Phase>('ready');
   let running = $state(false);
   let remaining = $state(0);
+  let elapsed = $state(0);
+  let countingUp = $state(false);
   let interval: ReturnType<typeof setInterval> | null = null;
   let deadline = 0;
+  let elapsedBase = 0;
+  let startedAt = 0;
 
   const items = $derived(sessionItems());
   const current = $derived(
@@ -49,46 +54,73 @@
   function resetTimer(): void {
     clearTimer();
     running = false;
+    countingUp = false;
     phase = 'ready';
     remaining = 0;
+    elapsed = 0;
+    elapsedBase = 0;
   }
 
   function formatTime(seconds: number): string {
     const total = Math.max(0, Math.ceil(seconds));
     const minutes = Math.floor(total / 60);
-    return `${minutes}:${String(total % 60).padStart(2, '0')}`;
+    return `${String(minutes).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
   }
 
   function startCountdown(seconds: number, next: Phase): void {
     clearTimer();
     phase = next;
+    countingUp = false;
+    elapsed = 0;
     remaining = seconds;
     running = true;
     deadline = Date.now() + seconds * 1000;
     interval = setInterval(tick, 200);
   }
 
-  function finishPhase(): void {
+  function startCountUp(): void {
+    clearTimer();
+    phase = 'exercise';
+    countingUp = true;
+    remaining = 0;
+    elapsed = 0;
+    elapsedBase = 0;
+    startedAt = Date.now();
+    running = true;
+    interval = setInterval(tick, 200);
+  }
+
+  /** Logs the just-finished set and starts the rest countdown. */
+  function finishSet(actualDurationSec: number | null): void {
     if (!current) return;
     const item = current;
+    const restSec = item.restSec;
+
+    playChime();
+    pulse([18, 40, 18]);
+    clearTimer();
+    running = false;
+    countingUp = false;
+    remaining = 0;
+    elapsed = 0;
+    elapsedBase = 0;
+
+    const logged = completeSessionSet(item.itemId, actualDurationSec);
+    if (!logged) {
+      phase = 'ready';
+      return;
+    }
+
+    if (restSec > 0) startCountdown(restSec, 'rest');
+    else phase = 'ready';
+  }
+
+  function finishPhase(): void {
+    if (!current) return;
 
     if (phase === 'exercise') {
-      const restSec = item.restSec;
-      playChime();
-      pulse([18, 40, 18]);
-      clearTimer();
-      running = false;
-      const logged = completeSessionSet(item.itemId);
-      if (!logged) {
-        phase = 'ready';
-        remaining = 0;
-        return;
-      }
-      if (restSec > 0) startCountdown(restSec, 'rest');
-      else {
-        phase = 'ready';
-        remaining = 0;
-      }
+      // Timed sets finish at 0:00; rep sets finish with the button.
+      if (current.mode === 'time') finishSet(current.durationSec ?? 30);
       return;
     }
 
@@ -97,13 +129,19 @@
       pulse(12);
       clearTimer();
       running = false;
-      phase = 'ready';
       remaining = 0;
+      // Auto-start the next set after rest, unless the exercise is done.
+      if (current.completedSets < current.targetSets) startExercise();
+      else phase = 'ready';
     }
   }
 
   function tick(): void {
     if (!running) return;
+    if (countingUp) {
+      elapsed = elapsedBase + (Date.now() - startedAt) / 1000;
+      return;
+    }
     const left = Math.max(0, (deadline - Date.now()) / 1000);
     remaining = left;
     if (left <= 0) finishPhase();
@@ -112,11 +150,17 @@
   function togglePause(): void {
     if (phase !== 'exercise' && phase !== 'rest') return;
     if (running) {
-      remaining = Math.max(0, (deadline - Date.now()) / 1000);
+      if (countingUp) {
+        elapsedBase += (Date.now() - startedAt) / 1000;
+        elapsed = elapsedBase;
+      } else {
+        remaining = Math.max(0, (deadline - Date.now()) / 1000);
+      }
       clearTimer();
       running = false;
     } else {
-      deadline = Date.now() + remaining * 1000;
+      if (countingUp) startedAt = Date.now();
+      else deadline = Date.now() + remaining * 1000;
       running = true;
       interval = setInterval(tick, 200);
     }
@@ -126,21 +170,20 @@
     if (!current) return;
     if (current.completedSets >= current.targetSets) return;
     if (current.mode === 'time') startCountdown(current.durationSec ?? 30, 'exercise');
-    else {
-      resetTimer();
-      phase = 'ready';
-    }
+    else startCountUp();
   }
 
   function completeRepSet(): void {
+    if (phase !== 'exercise' || !current || current.mode !== 'reps') return;
+    finishSet(Math.max(1, Math.round(elapsed)));
+  }
+
+  /** Undo the last logged set and cancel any rest it triggered. */
+  function undoSet(): void {
     if (!current) return;
-    const restSec = current.restSec;
-    playChime();
-    pulse();
+    const itemId = current.itemId;
     resetTimer();
-    const logged = completeSessionSet(current.itemId);
-    if (!logged) return;
-    if (restSec > 0) startCountdown(restSec, 'rest');
+    undoSessionSet(itemId);
   }
 
   function selectItem(itemId: string): void {
@@ -157,8 +200,8 @@
     if (phase !== 'rest') return;
     clearTimer();
     running = false;
-    phase = 'ready';
     remaining = 0;
+    phase = 'ready';
   }
 
   $effect(() => {
@@ -255,12 +298,26 @@
           <p class="mt-2 text-6xl font-semibold tabular-nums leading-none text-sky-200">
             {formatTime(remaining)}
           </p>
+          {#if nextUp}
+            <p class="mt-3 max-w-[16rem] truncate text-xs text-slate-500">
+              {nextUp.itemId === current.itemId
+                ? `Next: set ${Math.min(current.targetSets, current.completedSets + 1)} of ${current.targetSets}`
+                : `Next: ${nextUp.name}`}
+            </p>
+          {/if}
         {:else if phase === 'exercise'}
           <p class="mt-8 text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-300">
             Working
           </p>
           <p class="mt-2 text-6xl font-semibold tabular-nums leading-none text-emerald-200">
-            {formatTime(remaining)}
+            {current.mode === 'time' ? formatTime(remaining) : formatTime(elapsed)}
+          </p>
+          <p class="mt-3 text-xs text-slate-500">
+            {#if current.mode === 'time'}
+              Timed set · chime at 0:00
+            {:else}
+              Target: {current.reps ?? 0} reps{#if typeof current.weightKg === 'number'} · {current.weightKg} kg{/if}
+            {/if}
           </p>
         {:else}
           <div class="mt-8 flex h-[68px] flex-col items-center justify-center">
@@ -276,14 +333,33 @@
               <p class="text-sm font-medium text-slate-300">
                 Target: {current.reps ?? 0} reps{#if typeof current.weightKg === 'number'} · {current.weightKg} kg{/if}
               </p>
-              <p class="mt-1 text-xs text-slate-500">Complete the reps, then tap the button below.</p>
+              <p class="mt-1 text-xs text-slate-500">
+                Start the set to run the stopwatch, then tap Finish Set.
+              </p>
             {/if}
           </div>
         {/if}
       </div>
 
       <div class="px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
-        {#if phase === 'exercise' || phase === 'rest'}
+        {#if phase === 'exercise' && current.mode === 'reps'}
+          <button
+            type="button"
+            class="flex min-h-16 w-full items-center justify-center gap-2 rounded-2xl bg-accent text-base font-semibold text-slate-950 transition-transform active:scale-[0.98]"
+            onclick={completeRepSet}
+          >
+            <Icon name="check" size={20} />
+            Finish Set (+1)
+          </button>
+          <button
+            type="button"
+            class="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-surface-2 text-sm font-medium text-slate-200 transition-transform active:scale-[0.99]"
+            onclick={togglePause}
+          >
+            <Icon name={running ? 'pause' : 'play'} size={18} />
+            {running ? 'Pause' : 'Resume'}
+          </button>
+        {:else if phase === 'exercise' || phase === 'rest'}
           <button
             type="button"
             class="flex min-h-16 w-full items-center justify-center gap-2 rounded-2xl bg-accent text-base font-semibold text-slate-950 transition-transform active:scale-[0.98]"
@@ -302,25 +378,14 @@
             </button>
           {/if}
         {:else if current.completedSets < current.targetSets}
-          {#if current.mode === 'time'}
-            <button
-              type="button"
-              class="flex min-h-16 w-full items-center justify-center gap-2 rounded-2xl bg-accent text-base font-semibold text-slate-950 transition-transform active:scale-[0.98]"
-              onclick={startExercise}
-            >
-              <Icon name="play" size={20} />
-              Start set
-            </button>
-          {:else}
-            <button
-              type="button"
-              class="flex min-h-16 w-full items-center justify-center gap-2 rounded-2xl bg-accent text-base font-semibold text-slate-950 transition-transform active:scale-[0.98]"
-              onclick={completeRepSet}
-            >
-              <Icon name="check" size={20} />
-              Complete Set (+1)
-            </button>
-          {/if}
+          <button
+            type="button"
+            class="flex min-h-16 w-full items-center justify-center gap-2 rounded-2xl bg-accent text-base font-semibold text-slate-950 transition-transform active:scale-[0.98]"
+            onclick={startExercise}
+          >
+            <Icon name="play" size={20} />
+            Start Set
+          </button>
         {:else}
           <button
             type="button"
@@ -330,6 +395,17 @@
           >
             <Icon name="play" size={20} />
             {nextUp ? `Next: ${nextUp.name}` : 'Everything done'}
+          </button>
+        {/if}
+
+        {#if current.completedSets > 0}
+          <button
+            type="button"
+            class="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/25 bg-rose-500/5 text-xs font-semibold text-rose-300 transition-transform active:scale-[0.99]"
+            onclick={undoSet}
+          >
+            <Icon name="restore" size={15} />
+            Undo Set (-1)
           </button>
         {/if}
 

@@ -14,19 +14,22 @@
     updatePlanBlocks,
     updateFixedTemplate,
     syncTodayFromTemplate,
-    toggleDayBlock,
+    stepDayBlock,
+    blockSetCountsFor,
     lastWeightBefore,
     createCustomExercise,
     setCatalogExerciseHidden,
     deleteCustomExerciseEntry,
     sessionItems,
     nextSessionItem,
+    historicalSetSeconds,
     type RoutineSectionKey
   } from '../lib/state/body.svelte';
   import { loadCatalogState } from '../lib/state/catalog.svelte';
   import { openSession } from '../lib/state/session.svelte';
   import { todayKey, formatHeaderDateKey } from '../lib/date';
   import { stretchSetCounts, workoutSetCounts } from '../lib/completion';
+  import { estimateBlocksSeconds, formatEstimate } from '../lib/estimate';
   import type { RoutineBlock, Weekday } from '../lib/db/types';
 
   interface DaySection {
@@ -61,6 +64,9 @@
     done: workoutSets.done + stretchSets.done,
     total: workoutSets.total + stretchSets.total
   });
+  const workoutEstimate = $derived(
+    formatEstimate(estimateBlocksSeconds(blocksFor('workout'), historicalSetSeconds))
+  );
 
   onMount(() => {
     void loadBody();
@@ -192,9 +198,19 @@
           <h2 class="text-sm font-semibold text-slate-200">
             {section.title}
           </h2>
-          <span class="text-[11px] tabular-nums text-slate-500">
-            {blockCountLabel(blocks)} blocks
-          </span>
+          <div class="flex shrink-0 items-center gap-2">
+            {#if section.key === 'workout' && workoutEstimate}
+              <span
+                class="rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300"
+                aria-label={`Estimated workout duration ${workoutEstimate}`}
+              >
+                {workoutEstimate}
+              </span>
+            {/if}
+            <span class="text-[11px] tabular-nums text-slate-500">
+              {blockCountLabel(blocks)} blocks
+            </span>
+          </div>
         </div>
         <div class="p-3">
           <RoutineSection
@@ -205,7 +221,10 @@
             showHeader={false}
             customExercises={bodyState.customExercises}
             onChange={(next) => updateDayBlocks(section.key, next)}
-            onToggle={isToday ? (blockId: string) => toggleDayBlock(section.key, blockId) : undefined}
+            onStep={isToday
+              ? (blockId: string, delta: 1 | -1) => stepDayBlock(section.key, blockId, delta)
+              : undefined}
+            setCounts={isToday ? blockSetCountsFor : undefined}
             onStartSession={(itemId) => startSession(itemId)}
             onCreateCustom={createCustomExercise}
             emptyHint={section.hint}

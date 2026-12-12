@@ -15,7 +15,7 @@ import type {
   RoutineBlock
 } from './types';
 import { isHabitValueComplete, habitTargetValue } from '../habit-score';
-import { itemMode } from '../routine';
+import { itemMode, routineSources } from '../routine';
 
 interface SectionSource {
   section: 'workout' | 'stretches';
@@ -29,12 +29,7 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 function setSources(log: DailyLog): SectionSource[] {
-  return [
-    { section: 'workout', group: 'workout', blocks: log.body.routine?.workout ?? [] },
-    { section: 'stretches', group: 'wakeUp', blocks: log.body.fixedStretches?.wakeUp ?? [] },
-    { section: 'stretches', group: 'postWorkout', blocks: log.body.routine?.stretches ?? [] },
-    { section: 'stretches', group: 'bedtime', blocks: log.body.fixedStretches?.bedtime ?? [] }
-  ];
+  return routineSources(log);
 }
 
 /** Builds a single granular set record for one exercise item. */

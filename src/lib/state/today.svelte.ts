@@ -20,10 +20,9 @@ import { nextOrder } from '../habit-slots';
 import {
   computeCompletion,
   rescoreCompletion,
-  stretchSetCounts,
-  workoutSetCounts,
   type PriorityConfig
 } from '../completion';
+import { stepSectionSets } from '../set-progress';
 import { loadPriorities, priorityState } from './priorities.svelte';
 
 /** How many days back Today can edit (today included). */
@@ -356,22 +355,12 @@ export function toggleRelapse(habit: Habit): void {
 export function stepRoutineSets(kind: 'workout' | 'stretches', delta: number): void {
   const log = ensureViewLog();
   if (!log) return;
-
-  const workout = workoutSetCounts(log);
-  const stretches = stretchSetCounts(log);
-  const counts = kind === 'workout' ? workout : stretches;
-  if (counts.total === 0) return;
-
-  const base = {
-    workout: log.body.setProgress?.workout ?? workout.done,
-    stretches: log.body.setProgress?.stretches ?? stretches.done
-  };
-  const next = Math.min(counts.total, Math.max(0, base[kind] + delta));
-  if (next === base[kind]) return;
+  if (delta !== 1 && delta !== -1) return;
 
   const wasComplete = isViewDayComplete();
-  base[kind] = next;
-  log.body = { ...log.body, setProgress: base };
+  const result = stepSectionSets(log, kind, delta, null);
+  if (!result.changed) return;
+
   playClick();
   pulse();
   celebrateIfComplete(wasComplete);

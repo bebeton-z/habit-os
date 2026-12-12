@@ -9,6 +9,12 @@
   } from '../db/types';
   import { WEEKDAYS, WEEKDAY_SHORT_LABELS, todayKey, weekdayOfKey } from '../date';
   import { countTemplateBlocks, routinesDiffer } from '../routine';
+  import {
+    estimateBlocksSeconds,
+    formatEstimate,
+    formatEstimateShort
+  } from '../estimate';
+  import { historicalSetSeconds } from '../state/body.svelte';
   import type {
     CustomExerciseDraft,
     FixedStretchKey,
@@ -69,6 +75,17 @@
   const todayDiffers = $derived(
     editingToday && todayRoutine !== undefined && routinesDiffer(todayRoutine, template)
   );
+  const dayEstimate = $derived(
+    formatEstimate(
+      estimateBlocksSeconds([...template.workout, ...template.stretches], historicalSetSeconds)
+    )
+  );
+
+  function dayEstimateShort(day: DayTemplate): string {
+    return formatEstimateShort(
+      estimateBlocksSeconds([...day.workout, ...day.stretches], historicalSetSeconds)
+    );
+  }
 
   function update(section: RoutineSectionKey, blocks: RoutineBlock[]): void {
     onUpdateBlocks(selected, section, blocks);
@@ -119,13 +136,19 @@
             onclick={() => (selected = weekday)}
           >
             <span>{WEEKDAY_SHORT_LABELS[weekday]}</span>
-            <span class="mt-0.5 text-[10px] tabular-nums text-slate-500">{count}</span>
+            <span class="mt-0.5 text-[10px] tabular-nums text-slate-500">
+              {dayEstimateShort(plan[weekday]) || count}
+            </span>
           </button>
         {/each}
       </div>
 
       <div class="mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6 pt-2">
-        <h3 class="px-1 text-sm font-semibold text-slate-200">{selectedLabel} template</h3>
+        <h3 class="px-1 text-sm font-semibold text-slate-200">
+          {selectedLabel} template{#if dayEstimate}
+            <span class="ml-1 text-[11px] font-medium text-amber-300">{dayEstimate}</span>
+          {/if}
+        </h3>
 
         {#if todayDiffers && onSyncToday}
           <div class="mt-2 rounded-xl border border-amber-400/25 bg-amber-400/10 p-2.5">

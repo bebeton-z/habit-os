@@ -41,6 +41,12 @@ export async function listQueuedMessages(): Promise<Message[]> {
   return messages.sort((a, b) => a.timestamp - b.timestamp);
 }
 
+/** Every stored message (used by the full JSON backup). */
+export async function listAllMessages(): Promise<Message[]> {
+  const db = await getDB();
+  return db.getAll('messages');
+}
+
 /** Newest message of a thread, used for the list preview. */
 export async function getLastMessage(threadId: string): Promise<Message | undefined> {
   const db = await getDB();

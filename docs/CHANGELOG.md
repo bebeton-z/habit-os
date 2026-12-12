@@ -425,3 +425,64 @@ Check-in) is now **M6.5**.
 6. Remove the key in Settings and return to Chats: chips are disabled and the composer shows **Add your Gemini API key in Settings to chat** with a working Settings shortcut.
 7. Use an invalid key: confirm the error says Gemini rejected the key and offers Retry + Settings, then restore the real key.
 8. Open and close the keyboard repeatedly in a thread: the composer stays above the bottom nav, the latest message stays visible, and nothing overlaps.
+
+---
+
+## Workout set logging, session timer, duration estimates, CSV export (2026-12-11)
+
+**Scope:** step-by-step set completion, per-set timing history, session Undo, real-data routine
+estimates, and manual exports. No AI behavior changed.
+
+### New files
+
+| File | Purpose |
+|---|---|
+| `src/lib/set-progress.ts` | Single `+1` / `-1` engine for block cards, Today steppers, session Finish, and Undo; keeps checks, `setEntries`, `setProgress`, and `setLogs` in sync. |
+| `src/lib/estimate.ts` | Time/reps duration estimate, 45 s block transition buffer, `~X min` / `~Xm` formatters. |
+| `src/lib/sync/export.ts` | Granular CSV builder/download and full JSON backup (API key excluded). |
+
+### Modified files
+
+| File | Change |
+|---|---|
+| `src/lib/db/types.ts` | `RoutineBlock.setLogs?: SetLogEntry[]` with per-set timing, reps, target/actual duration, rest, load, and timestamp. |
+| `src/lib/routine.ts` | `routineSources(log)`, `RoutineSource`, and `groupLabel()` for the four day groups. |
+| `src/lib/db/entries.ts` | Reuses `routineSources()` instead of duplicating the group list. |
+| `src/lib/state/body.svelte.ts` | `stepDayBlock`, `blockSetCountsFor`, `completeSessionSet(itemId, actual)`, `undoSessionSet`, `historicalSetSeconds`; block toggle replaced by stepped sets. |
+| `src/lib/state/today.svelte.ts` | Today `±1` routine steppers go through the shared set engine (null actual duration). |
+| `src/lib/components/RoutineSection.svelte` | Main button shows `done/total` and steps +1; expanded controls gain Undo set / Add set. |
+| `src/lib/components/SessionTimer.svelte` | Reps count-up stopwatch, Finish Set (+1), auto-start after rest, Undo Set (-1), `00:00` formatting, pause across both timers. |
+| `src/screens/Body.svelte` | Workout `~X min` badge and stepped block cards. |
+| `src/lib/components/WeekDrawer.svelte` | Per-weekday `~Xm` estimate and selected-day estimate in the header. |
+| `src/screens/Settings.svelte` | **Data & export** card: Export Granular CSV + Export Full Backup (JSON). |
+| `src/lib/db/messages.ts` | `listAllMessages()` for the JSON backup. |
+| `docs/DECISIONS.md` | Decision log for the set engine, set logs, timer, estimates, and exports. |
+
+### Data / schema
+
+- IndexedDB stays **v4**. No migration, no new stores or indexes.
+- New optional `dailyLogs[date].body.routine.*.setLogs[]` / fixed-stretch `setLogs[]` entries.
+- CSV columns: `date,day_of_week,completion_pct,body_weight_kg,record_type,category,name,mode,set_number,target_sets,reps,target_duration_sec,actual_duration_sec,rest_sec,load_kg,value,completed_at`.
+- File names: `habit-os-granular-export-YYYY-MM-DD.csv` and `habit-os-backup-YYYY-MM-DD.json`.
+
+### Behavior notes
+
+- A full block tapped again wraps to `0/N` and clears that block's `setLogs`; Undo Set removes only the last set.
+- Quick `+1` (Body expanded controls, Today cards) records `actualDurationSec: null`; only session sets carry measured seconds.
+- Rep estimates ignore null actuals and fall back to `max(15, reps × 3)` per set.
+- The JSON backup excludes `settings.geminiApiKey`; restore/import is not part of this update.
+
+### Known limitations
+
+- Sets logged before this update have aggregate `setEntries` but no `setLogs`, so the CSV starts with per-set rows from the first stepped set onward.
+- Duration estimates are plans, not timers; the 45 s transition buffer is a fixed heuristic.
+- No CSV import and no Drive sync yet; downloads use Android Chrome's standard file download.
+
+### Manual verification on Android (Chrome, installed PWA)
+
+1. **Body → Workout**: tap the left button on a 3-set block; confirm `0/3 → 1/3 → 2/3 → 3/3`, the card highlights at 3/3, and one more tap wraps to `0/3`. Expand the block and confirm **Undo set** decreases it.
+2. Confirm the Workout header shows a `~X min` badge and the Week drawer shows `~Xm` under each weekday.
+3. **Start Session** on a reps exercise: tap **Start Set**, watch `00:00` count up, tap **Finish Set (+1)**: the rest countdown starts, Pause/Resume freezes and resumes it. After rest ends the next set auto-starts.
+4. Tap **Undo Set (-1)** during rest: the rest cancels, the set count drops by one, and the view returns to `Set X of N`.
+5. Complete a timed stretch: it records the planned duration. Complete a set with a quick `+1` on Body: no measured time is stored.
+6. **Settings → Data & export**: export the CSV, open it in a spreadsheet/Python, and confirm the 17 headers and one row per set. Export the JSON and confirm the API key is absent while habits, logs, and chats are present.

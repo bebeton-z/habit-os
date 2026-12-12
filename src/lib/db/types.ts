@@ -44,6 +44,21 @@ export interface ExerciseItem {
   weightKg?: number | null;
 }
 
+/** One logged set, appended in execution order to a block's `setLogs`. */
+export interface SetLogEntry {
+  /** 1-based set number for the block item. */
+  setNumber: number;
+  /** Item this set belongs to (needed for superset blocks and Undo). */
+  itemId: string;
+  reps: number | null;
+  targetDurationSec: number | null;
+  /** Measured seconds (timer) or `null` when logged without a stopwatch. */
+  actualDurationSec: number | null;
+  restSec: number;
+  weightKg: number | null;
+  completedAt: number;
+}
+
 export interface RoutineBlock {
   blockId: string;
   kind: RoutineBlockKind;
@@ -51,6 +66,8 @@ export interface RoutineBlock {
   items: ExerciseItem[];
   /** Check-off map, only used inside a daily log clone. */
   checked?: Record<string, boolean>;
+  /** Granular per-set history for a daily clone; never set on templates. */
+  setLogs?: SetLogEntry[];
 }
 
 /** Fixed daily routines that render inside the Stretches total on every date. */

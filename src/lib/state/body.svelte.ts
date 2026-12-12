@@ -5,7 +5,7 @@ import {
   listDailyLogs,
   saveDailyLog
 } from '../db/dailyLogs';
-import { buildSetEntry, syncDailyEntries } from '../db/entries';
+import { syncDailyEntries } from '../db/entries';
 import { getDailyFixedStretches, saveDailyFixedStretches } from '../db/fixedStretches';
 import { listHabits } from '../db/habits';
 import { getWeeklyPlan, saveWeeklyPlan } from '../db/plan';
@@ -14,6 +14,7 @@ import type {
   DailyLog,
   DailyLogBody,
   DayTemplate,
+  ExerciseItem,
   ExerciseMode,
   Habit,
   RoutineBlock,
@@ -24,7 +25,7 @@ import type { Exercise, ExerciseCategory } from '../data/exercises';
 import { todayKey, weekdayOfKey } from '../date';
 import { playClick } from '../feedback/audio';
 import { pulse } from '../feedback/haptics';
-import { computeCompletion, stretchSetCounts, workoutSetCounts } from '../completion';
+import { computeCompletion } from '../completion';
 import {
   cloneBlocks,
   cloneTemplateForDay,
@@ -32,14 +33,15 @@ import {
   emptyFixedStretches,
   emptyWeeklyPlan,
   ensuredChecked,
-  isBlockComplete,
   itemMode,
+  routineSources,
   sectionHasChecked,
   templateBlocks,
   totalSets
 } from '../routine';
 import { setExerciseHidden } from './catalog.svelte';
 import { priorityState } from './priorities.svelte';
+import { blockSetCounts, stepBlockSets, stepItemSets } from '../set-progress';
 
 export type FixedStretchKey = 'wakeUp' | 'bedtime';
 
@@ -250,45 +252,32 @@ export function updateFixedTemplate(kind: FixedStretchKey, blocks: RoutineBlock[
   persistFixed();
 }
 
-/** Checks or unchecks every item in a block; supersets toggle as a unit. */
-export function toggleDayBlock(section: RoutineSectionKey, blockId: string): void {
+/** One `+1` / `-1` set on a block card; wraps to 0/N after a full block. */
+export function stepDayBlock(
+  section: RoutineSectionKey,
+  blockId: string,
+  delta: 1 | -1
+): void {
   const log = bodyState.log;
   if (!log) return;
 
-  const block = sectionBlocksOf(log, section).find((entry) => entry.blockId === blockId);
-  if (!block) return;
+  const source = routineSources(log).find((entry) => entry.group === section);
+  const block = source?.blocks.find((entry) => entry.blockId === blockId);
+  if (!source || !block) return;
 
-  const beforeWorkout = workoutSetCounts(log);
-  const beforeStretches = stretchSetCounts(log);
-  const sets = block.items.reduce((sum, item) => sum + Math.max(1, item.sets || 1), 0);
-  const wasComplete = isBlockComplete(block);
-
-  const checked = ensuredChecked(block);
-  for (const item of block.items) checked[item.itemId] = !wasComplete;
-
-  // Granular per-item progress follows the block toggle.
-  log.setEntries ??= {};
-  for (const item of block.items) {
-    const existing = log.setEntries[item.itemId];
-    if (!existing) continue;
-    log.setEntries[item.itemId] = {
-      ...existing,
-      completedSets: wasComplete ? 0 : existing.targetSets
-    };
-  }
-
-  const key = section === 'workout' ? 'workout' : 'stretches';
-  const total = key === 'workout' ? beforeWorkout.total : beforeStretches.total;
-  const base = {
-    workout: log.body.setProgress?.workout ?? beforeWorkout.done,
-    stretches: log.body.setProgress?.stretches ?? beforeStretches.done
-  };
-  base[key] = Math.min(total, Math.max(0, base[key] + (wasComplete ? -sets : sets)));
-  log.body.setProgress = base;
+  const result = stepBlockSets(log, source, block, delta, null);
+  if (!result.changed) return;
 
   playClick();
   pulse();
   persistLog();
+}
+
+/** Completed / planned sets for a block, used by the step button label. */
+export function blockSetCountsFor(block: RoutineBlock): { done: number; total: number } {
+  const log = bodyState.log;
+  if (!log) return { done: 0, total: 0 };
+  return blockSetCounts(log, block);
 }
 
 /** Template editing from the Week drawer; affects future uninitialized days only. */
@@ -383,56 +372,65 @@ export function nextSessionItem(): SessionItem | null {
 }
 
 /** Logs exactly one completed set for an exercise; returns false when done. */
-export function completeSessionSet(itemId: string): boolean {
+export function completeSessionSet(
+  itemId: string,
+  actualDurationSec: number | null = null
+): boolean {
   const log = bodyState.log;
   if (!log) return false;
 
-  for (const section of ROUTINE_SECTION_ORDER) {
-    const blocks = sectionBlocksOf(log, section);
-    const block = blocks.find((entry) =>
-      entry.items.some((item) => item.itemId === itemId)
-    );
-    if (!block) continue;
-    const item = block.items.find((entry) => entry.itemId === itemId);
-    if (!item) return false;
+  const result = stepItemSets(log, itemId, 1, actualDurationSec);
+  if (!result.changed) return false;
 
-    const checked = ensuredChecked(block);
-    const targetSets = Math.max(1, Math.round(item.sets || 1));
-    const existing = log.setEntries?.[itemId];
-    const current = checked[item.itemId]
-      ? targetSets
-      : Math.min(targetSets, Math.max(0, existing?.completedSets ?? 0));
-    if (current >= targetSets) return false;
+  playClick();
+  pulse();
+  persistLog();
+  return true;
+}
 
-    const next = current + 1;
-    checked[item.itemId] = next >= targetSets;
+/** Undo one set (session `Undo Set (-1)`), removing its granular log entry. */
+export function undoSessionSet(itemId: string): boolean {
+  const log = bodyState.log;
+  if (!log) return false;
 
-    log.setEntries ??= {};
-    log.setEntries[itemId] = buildSetEntry(
-      log,
-      { section: section === 'workout' ? 'workout' : 'stretches', group: section },
-      block,
-      item,
-      next,
-      existing
-    );
+  const result = stepItemSets(log, itemId, -1, null);
+  if (!result.changed) return false;
 
-    const key = section === 'workout' ? 'workout' : 'stretches';
-    const counts = key === 'workout' ? workoutSetCounts(log) : stretchSetCounts(log);
-    const base = {
-      workout: log.body.setProgress?.workout ?? counts.done,
-      stretches: log.body.setProgress?.stretches ?? counts.done
-    };
-    base[key] = Math.min(counts.total, base[key] + 1);
-    log.body.setProgress = base;
+  playClick();
+  pulse();
+  persistLog();
+  return true;
+}
 
-    playClick();
-    pulse();
-    persistLog();
-    return true;
+/** Average measured seconds per set for an exercise across stored days. */
+export function historicalSetSeconds(item: ExerciseItem): number | null {
+  const name = item.name.trim().toLowerCase();
+  let total = 0;
+  let count = 0;
+
+  for (const log of bodyState.logs) {
+    for (const source of routineSources(log)) {
+      for (const block of source.blocks) {
+        const logs = block.setLogs;
+        if (!logs || logs.length === 0) continue;
+        for (const dayItem of block.items) {
+          const matches =
+            item.exerciseId && dayItem.exerciseId
+              ? item.exerciseId === dayItem.exerciseId
+              : dayItem.name.trim().toLowerCase() === name;
+          if (!matches) continue;
+          for (const entry of logs) {
+            if (entry.itemId !== dayItem.itemId) continue;
+            if (entry.actualDurationSec === null) continue;
+            total += entry.actualDurationSec;
+            count += 1;
+          }
+        }
+      }
+    }
   }
 
-  return false;
+  return count > 0 ? total / count : null;
 }
 
 /* --------------------------- exercise catalog --------------------------- */

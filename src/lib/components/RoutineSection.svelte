@@ -19,7 +19,8 @@
     showChecks = false,
     customExercises,
     onChange,
-    onToggle,
+    onStep,
+    setCounts,
     onStartSession,
     onCreateCustom,
     showHeader = true,
@@ -32,7 +33,10 @@
     showHeader?: boolean;
     customExercises: Exercise[];
     onChange: (blocks: RoutineBlock[]) => void;
-    onToggle?: (blockId: string) => void;
+    /** Steps one block by one set; enables the stepped main button. */
+    onStep?: (blockId: string, delta: 1 | -1) => void;
+    /** Completed / planned sets for a block, shown on the main button. */
+    setCounts?: (block: RoutineBlock) => { done: number; total: number };
     onStartSession?: (itemId: string) => void;
     onCreateCustom: (draft: CustomExerciseDraft) => Promise<Exercise>;
     emptyHint?: string;
@@ -170,6 +174,7 @@
       {#each blocks as block (block.blockId)}
         {@const complete = isBlockComplete(block)}
         {@const expanded = expandedBlockId === block.blockId}
+        {@const progress = setCounts ? setCounts(block) : { done: 0, total: 0 }}
         <li
           class="overflow-hidden rounded-2xl border transition-colors {complete
             ? 'border-accent/40 bg-accent/10'
@@ -177,17 +182,33 @@
         >
           <div class="flex items-center gap-2 p-2.5">
             {#if showChecks}
-              <button
-                type="button"
-                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-transform active:scale-90 {complete
-                  ? 'border-accent bg-accent text-slate-950'
-                  : 'border-white/20 text-transparent'}"
-                aria-pressed={complete}
-                aria-label={`${blockName(block)}${complete ? ', completed' : ', not completed'}`}
-                onclick={() => onToggle?.(block.blockId)}
-              >
-                <Icon name="check" size={18} />
-              </button>
+              {#if onStep}
+                <button
+                  type="button"
+                  class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-transform active:scale-90 {complete
+                    ? 'border-accent bg-accent text-slate-950'
+                    : 'border-white/20 text-slate-200'}"
+                  aria-label={`Log one set of ${blockName(block)}. ${progress.done} of ${progress.total} sets complete`}
+                  onclick={() => onStep(block.blockId, 1)}
+                >
+                  {#if complete}
+                    <Icon name="check" size={18} />
+                  {:else}
+                    <span class="text-[10px] font-bold tabular-nums">
+                      {progress.done}/{progress.total}
+                    </span>
+                  {/if}
+                </button>
+              {:else}
+                <span
+                  class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-colors {complete
+                    ? 'border-accent bg-accent text-slate-950'
+                    : 'border-white/20 text-transparent'}"
+                  aria-label={`${blockName(block)}${complete ? ', completed' : ', not completed'}`}
+                >
+                  <Icon name="check" size={18} />
+                </span>
+              {/if}
             {:else}
               <span
                 class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-surface-2 text-amber-300"
@@ -238,6 +259,34 @@
 
           {#if editable && expanded}
             <div class="border-t border-white/5 px-2.5 pb-2.5">
+              {#if onStep}
+                <div class="mt-2 flex items-center gap-2 rounded-xl bg-surface-2/60 p-1.5">
+                  <button
+                    type="button"
+                    class="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-lg border border-white/10 bg-surface-1 text-xs font-semibold text-slate-200 transition-transform active:scale-95 disabled:opacity-30"
+                    aria-label={`Remove one set from ${blockName(block)}`}
+                    disabled={progress.done <= 0}
+                    onclick={() => onStep(block.blockId, -1)}
+                  >
+                    <Icon name="minus" size={15} />
+                    Undo set
+                  </button>
+                  <span class="w-16 shrink-0 text-center text-xs font-semibold tabular-nums text-slate-400">
+                    {progress.done}/{progress.total}
+                  </span>
+                  <button
+                    type="button"
+                    class="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-lg border border-accent/30 bg-accent/10 text-xs font-semibold text-emerald-200 transition-transform active:scale-95 disabled:opacity-30"
+                    aria-label={`Add one set to ${blockName(block)}`}
+                    disabled={progress.total === 0}
+                    onclick={() => onStep(block.blockId, 1)}
+                  >
+                    <Icon name="plus" size={15} />
+                    Add set
+                  </button>
+                </div>
+              {/if}
+
               {#each block.items as item (item.itemId)}
                 <div class="mt-2 rounded-xl bg-surface-2/60 p-2">
                   <div class="flex items-center justify-between gap-2">

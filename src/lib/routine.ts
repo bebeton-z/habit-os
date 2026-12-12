@@ -1,6 +1,8 @@
 import type { Exercise } from './data/exercises';
 import type {
   DailyFixedStretches,
+  DailyLog,
+  DailySetGroup,
   DayTemplate,
   ExerciseItem,
   ExerciseMode,
@@ -170,6 +172,32 @@ export function collectStretchBlocks(
     ...(fixed?.wakeUp ?? []),
     ...(fixed?.bedtime ?? [])
   ];
+}
+
+/** One day's routine split into its four editable groups. */
+export interface RoutineSource {
+  /** Completion section this group counts toward. */
+  section: 'workout' | 'stretches';
+  group: DailySetGroup;
+  blocks: RoutineBlock[];
+}
+
+/** Canonical day order: Workout, Wake-up, Post-workout, Bedtime. */
+export function routineSources(log: DailyLog): RoutineSource[] {
+  return [
+    { section: 'workout', group: 'workout', blocks: log.body.routine?.workout ?? [] },
+    { section: 'stretches', group: 'wakeUp', blocks: log.body.fixedStretches?.wakeUp ?? [] },
+    { section: 'stretches', group: 'postWorkout', blocks: log.body.routine?.stretches ?? [] },
+    { section: 'stretches', group: 'bedtime', blocks: log.body.fixedStretches?.bedtime ?? [] }
+  ];
+}
+
+/** Human label for a routine group (export and summaries). */
+export function groupLabel(group: DailySetGroup): string {
+  if (group === 'workout') return 'Workout';
+  if (group === 'wakeUp') return 'Wake-up';
+  if (group === 'postWorkout') return 'Post-workout';
+  return 'Bedtime';
 }
 
 export function routineCompletion(routine: DayTemplate | undefined): {
