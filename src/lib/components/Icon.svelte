@@ -2,8 +2,10 @@
   type IconName =
     | 'today'
     | 'body'
+    | 'stats'
     | 'chats'
     | 'settings'
+    | 'gear'
     | 'plus'
     | 'minus'
     | 'check'
@@ -29,6 +31,10 @@
     | 'weight'
     | 'dumbbell'
     | 'stretch'
+    | 'play'
+    | 'pause'
+    | 'eye'
+    | 'eyeOff'
     | 'timer';
 
   let {
@@ -61,6 +67,23 @@
   {:else if name === 'chats'}
     <path d="M21 12a8 8 0 0 1-8 8H4l2.4-3.2A8 8 0 1 1 21 12Z" />
     <path d="M8.5 11h.01M12 11h.01M15.5 11h.01" />
+  {:else if name === 'stats'}
+    <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+  {:else if name === 'gear'}
+    <circle cx="12" cy="12" r="3" />
+    <path
+      d="M12 2.8l1.1 2.2 2.4-.6.5 2.4 2.2 1.1-1.2 2.1 1.2 2.1-2.2 1.1-.5 2.4-2.4-.6L12 21.2l-1.1-2.2-2.4.6-.5-2.4-2.2-1.1 1.2-2.1-1.2-2.1 2.2-1.1.5-2.4 2.4.6L12 2.8Z"
+    />
+  {:else if name === 'play'}
+    <path d="M8 5l11 7-11 7V5Z" />
+  {:else if name === 'pause'}
+    <path d="M9 5v14M15 5v14" />
+  {:else if name === 'eye'}
+    <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" />
+    <circle cx="12" cy="12" r="2.6" />
+  {:else if name === 'eyeOff'}
+    <path d="M3 3l18 18" />
+    <path d="M10.6 6.2A9.8 9.8 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.4 3.9M6.3 8.4A16.6 16.6 0 0 0 2 12s3.5 6 10 6a9.7 9.7 0 0 0 3.6-.7" />
   {:else if name === 'settings'}
     <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
     <circle cx="16" cy="7" r="2" />

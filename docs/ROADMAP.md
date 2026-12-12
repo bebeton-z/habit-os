@@ -114,6 +114,17 @@ The app must be genuinely useful after Phase A, and protected after Phase B.
 
 *M5.5 note (2026-12-11): no new milestone number was free, so this user-requested upgrade sits between M5 and M6. Schema stays **v3**: every new field lives inside existing `settings` values (`userName`, `workoutPriority2x`, `stretchesPriority2x`, `dailyFixedStretches`) or inside `dailyLogs` (`body.setProgress`, `body.fixedStretches`, `completion`), all created lazily, so no migration is needed. Past days keep the weights frozen on the day they were scored; only store-less legacy days are scored from the current configuration. The streak is still habit-based per `docs/SPEC.md`.*
 
+### M5.75 — Clean stretch architecture (2026-12-11, user-requested)
+- [x] Stretch model: weekday templates keep Workout + Post-workout only; Wake-up (daily) and Bedtime (daily) live in `settings.dailyFixedStretches` and are cloned per day.
+- [x] IndexedDB **v4** migration folds legacy `Morning` / `Night` stretch blocks into the daily fixed routines without data loss.
+- [x] Body shows Workout, Wake-up (daily), Post-workout, Bedtime (daily); Body edits touch today's snapshot only, while the Week drawer edits templates.
+- [x] Reps/Time toggle and optional weight on every item editor; full-screen session timer with timed/reps sets, chime, rest countdown, pause, and immediate persistence.
+- [x] Bottom nav: Today, Body, Stats, Chats; Settings moved to header gear icons. Stats adds habit heatmap/streaks/breakdowns and body weight/check-in insights.
+- [x] Catalog manager: hide/unhide built-ins and custom exercises, create custom items, permanently delete custom items.
+- [x] Silent granular `dailyLogs` history (`habitEntries`, `setEntries`, `updatedAt`).
+
+*M5.75 note (2026-12-11): schema is **v4** because the stretch tree changed shape; the migration rewrites settings and every stored day in place. The user-requested "Phase B" naming in chat refers to this clean-stretch upgrade, not the roadmap's Phase B safety-net milestones.*
+
 ### M6 — 15-second Night Check-in
 - [ ] Swipeable card deck of pending habits (swipe to complete / skip, thumb-friendly).
 - [ ] Final card: quick sliders for Energy / Focus / Stress, saved to today's body log.

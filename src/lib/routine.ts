@@ -3,34 +3,21 @@ import type {
   DailyFixedStretches,
   DayTemplate,
   ExerciseItem,
+  ExerciseMode,
   RoutineBlock,
-  StretchGroup,
-  StretchGroups,
   Weekday,
   WeeklyPlan
 } from './db/types';
 import { WEEKDAYS } from './date';
 
-export const STRETCH_ORDER: readonly StretchGroup[] = ['morning', 'postWorkout', 'night'];
-
-export const STRETCH_LABELS: Record<StretchGroup, string> = {
-  morning: 'Morning',
-  postWorkout: 'Post-workout',
-  night: 'Night'
-};
-
-export const STRETCH_SHORT_LABELS: Record<StretchGroup, string> = {
-  morning: 'Morning',
-  postWorkout: 'Post-workout',
-  night: 'Night'
-};
-
-export function emptyStretchGroups(): StretchGroups {
-  return { morning: [], postWorkout: [], night: [] };
+/** Tracking mode of an item (legacy items infer it from `durationSec`). */
+export function itemMode(item: ExerciseItem): ExerciseMode {
+  if (item.mode === 'time' || item.mode === 'reps') return item.mode;
+  return item.durationSec !== undefined ? 'time' : 'reps';
 }
 
 export function emptyDayTemplate(): DayTemplate {
-  return { workout: [], stretches: emptyStretchGroups() };
+  return { workout: [], stretches: [] };
 }
 
 export function emptyFixedStretches(): DailyFixedStretches {
@@ -85,11 +72,7 @@ export function cloneBlocks(blocks: RoutineBlock[]): RoutineBlock[] {
 export function cloneTemplateForDay(template: DayTemplate): DayTemplate {
   return {
     workout: cloneBlocks(template.workout),
-    stretches: {
-      morning: cloneBlocks(template.stretches.morning),
-      postWorkout: cloneBlocks(template.stretches.postWorkout),
-      night: cloneBlocks(template.stretches.night)
-    }
+    stretches: cloneBlocks(template.stretches)
   };
 }
 
@@ -99,15 +82,17 @@ export function createEmptyDayRoutine(): DayTemplate {
 }
 
 function createItem(exercise: Exercise): ExerciseItem {
-  const timed = exercise.category === 'Stretches';
+  const mode: ExerciseMode = exercise.mode ?? (exercise.category === 'Stretches' ? 'time' : 'reps');
   return {
     itemId: crypto.randomUUID(),
     exerciseId: exercise.exerciseId,
     name: exercise.name,
-    sets: timed ? 1 : 3,
-    reps: timed ? undefined : 10,
-    durationSec: timed ? 30 : undefined,
-    restSec: timed ? 15 : 60
+    sets: mode === 'time' ? 1 : 3,
+    mode,
+    reps: mode === 'reps' ? 10 : undefined,
+    durationSec: mode === 'time' ? 30 : undefined,
+    restSec: mode === 'time' ? 15 : 60,
+    weightKg: exercise.weightKg ?? null
   };
 }
 
@@ -126,13 +111,14 @@ export function blockName(block: RoutineBlock): string {
 }
 
 export function itemTargetLabel(item: ExerciseItem): string {
-  const volume = item.durationSec ? `${item.durationSec}s` : `${item.reps ?? 0} reps`;
+  const volume =
+    itemMode(item) === 'time' ? `${item.durationSec ?? 0}s` : `${item.reps ?? 0} reps`;
   return `${item.sets} × ${volume}`;
 }
 
 export function itemDetailLabel(item: ExerciseItem): string {
   const parts = [itemTargetLabel(item), `rest ${item.restSec}s`];
-  if (item.weightKg !== undefined) parts.push(`${item.weightKg} kg`);
+  if (typeof item.weightKg === 'number') parts.push(`${item.weightKg} kg`);
   return parts.join(' · ');
 }
 
@@ -174,15 +160,13 @@ export function completedSets(blocks: RoutineBlock[]): number {
   return done;
 }
 
-/** Every stretch block for a day, including the fixed daily routines. */
+/** Every stretch block for a day: weekly post-workout plus the fixed daily routines. */
 export function collectStretchBlocks(
   routine: DayTemplate | undefined,
   fixed: DailyFixedStretches | undefined
 ): RoutineBlock[] {
   return [
-    ...(routine?.stretches.morning ?? []),
-    ...(routine?.stretches.postWorkout ?? []),
-    ...(routine?.stretches.night ?? []),
+    ...(routine?.stretches ?? []),
     ...(fixed?.wakeUp ?? []),
     ...(fixed?.bedtime ?? [])
   ];
@@ -194,12 +178,10 @@ export function routineCompletion(routine: DayTemplate | undefined): {
 } {
   if (!routine) return { done: 0, total: 0 };
   const workout = sectionCompletion(routine.workout);
-  const morning = sectionCompletion(routine.stretches.morning);
-  const post = sectionCompletion(routine.stretches.postWorkout);
-  const night = sectionCompletion(routine.stretches.night);
+  const stretches = sectionCompletion(routine.stretches);
   return {
-    done: workout.done + morning.done + post.done + night.done,
-    total: workout.total + morning.total + post.total + night.total
+    done: workout.done + stretches.done,
+    total: workout.total + stretches.total
   };
 }
 
@@ -219,23 +201,17 @@ export function stretchCompletion(
   total: number;
 } {
   if (!routine) return { done: 0, total: 0 };
-  const groups = STRETCH_ORDER.map((group) => sectionCompletion(routine.stretches[group]));
-  const fixedGroups = [fixed?.wakeUp ?? [], fixed?.bedtime ?? []].map(sectionCompletion);
+  const groups = [routine.stretches, fixed?.wakeUp ?? [], fixed?.bedtime ?? []].map(
+    sectionCompletion
+  );
   return {
-    done:
-      groups.reduce((sum, group) => sum + group.done, 0) +
-      fixedGroups.reduce((sum, group) => sum + group.done, 0),
-    total:
-      groups.reduce((sum, group) => sum + group.total, 0) +
-      fixedGroups.reduce((sum, group) => sum + group.total, 0)
+    done: groups.reduce((sum, group) => sum + group.done, 0),
+    total: groups.reduce((sum, group) => sum + group.total, 0)
   };
 }
 
 export function hasRoutineContent(template: DayTemplate): boolean {
-  return (
-    template.workout.length > 0 ||
-    STRETCH_ORDER.some((group) => template.stretches[group].length > 0)
-  );
+  return template.workout.length > 0 || template.stretches.length > 0;
 }
 
 /** True when at least one item in these blocks is checked. */
@@ -251,6 +227,7 @@ function blockSignature(block: RoutineBlock): string {
       item.itemId,
       item.name,
       item.sets,
+      item.mode ?? '',
       item.reps ?? '',
       item.durationSec ?? '',
       item.restSec,
@@ -268,9 +245,7 @@ function blocksSignature(blocks: RoutineBlock[]): string {
 export function routinesDiffer(a: DayTemplate | undefined, b: DayTemplate | undefined): boolean {
   if (!a || !b) return false;
   if (blocksSignature(a.workout) !== blocksSignature(b.workout)) return true;
-  return STRETCH_ORDER.some(
-    (group) => blocksSignature(a.stretches[group]) !== blocksSignature(b.stretches[group])
-  );
+  return blocksSignature(a.stretches) !== blocksSignature(b.stretches);
 }
 
 /* ------------------------------- validation ------------------------------- */
@@ -286,18 +261,25 @@ function normalizeItem(value: unknown): ExerciseItem | null {
   if (!name) return null;
 
   const sets = typeof record.sets === 'number' && record.sets > 0 ? record.sets : 1;
-  const reps = typeof record.reps === 'number' ? record.reps : undefined;
-  const durationSec = typeof record.durationSec === 'number' ? record.durationSec : undefined;
+  const rawReps = typeof record.reps === 'number' ? record.reps : undefined;
+  const rawDuration = typeof record.durationSec === 'number' ? record.durationSec : undefined;
+  const mode: ExerciseMode =
+    record.mode === 'time' || record.mode === 'reps'
+      ? record.mode
+      : rawDuration !== undefined
+        ? 'time'
+        : 'reps';
 
   return {
     itemId: typeof record.itemId === 'string' ? record.itemId : crypto.randomUUID(),
     exerciseId: typeof record.exerciseId === 'string' ? record.exerciseId : undefined,
     name,
     sets,
-    reps: reps ?? (durationSec === undefined ? 10 : undefined),
-    durationSec,
+    mode,
+    reps: mode === 'reps' ? (rawReps ?? 10) : undefined,
+    durationSec: mode === 'time' ? (rawDuration ?? 30) : undefined,
     restSec: typeof record.restSec === 'number' ? record.restSec : 0,
-    weightKg: typeof record.weightKg === 'number' ? record.weightKg : undefined
+    weightKg: typeof record.weightKg === 'number' ? record.weightKg : null
   };
 }
 
@@ -328,13 +310,15 @@ function normalizeBlocks(value: unknown): RoutineBlock[] {
   return value.map(normalizeBlock).filter((block): block is RoutineBlock => block !== null);
 }
 
-function normalizeStretchGroups(value: unknown): StretchGroups {
+/** Reads post-workout stretches from either the current array or a legacy object. */
+function normalizeStretchBlocks(value: unknown): RoutineBlock[] {
+  if (Array.isArray(value)) return normalizeBlocks(value);
   const record = asRecord(value);
-  return {
-    morning: normalizeBlocks(record?.morning),
-    postWorkout: normalizeBlocks(record?.postWorkout),
-    night: normalizeBlocks(record?.night)
-  };
+  return [
+    ...normalizeBlocks(record?.postWorkout),
+    ...normalizeBlocks(record?.morning),
+    ...normalizeBlocks(record?.night)
+  ];
 }
 
 /** Rebuilds a safe template from stored data; never throws on partial records. */
@@ -342,7 +326,7 @@ export function normalizeTemplate(value: unknown): DayTemplate {
   const record = asRecord(value);
   return {
     workout: normalizeBlocks(record?.workout),
-    stretches: normalizeStretchGroups(record?.stretches)
+    stretches: normalizeStretchBlocks(record?.stretches)
   };
 }
 
@@ -364,12 +348,7 @@ export function normalizeFixedStretches(value: unknown): DailyFixedStretches {
 
 /** Total blocks in a template, used for compact summaries. */
 export function countTemplateBlocks(template: DayTemplate): number {
-  return (
-    template.workout.length +
-    template.stretches.morning.length +
-    template.stretches.postWorkout.length +
-    template.stretches.night.length
-  );
+  return template.workout.length + template.stretches.length;
 }
 
 export function weekdayTemplate(plan: WeeklyPlan, weekday: Weekday): DayTemplate {

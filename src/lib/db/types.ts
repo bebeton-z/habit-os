@@ -22,8 +22,8 @@ export type WakeState = 'heavy' | 'normal' | 'refreshed';
 
 export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 
-/** Fixed stretch sub-groups; each group is its own checkable list. */
-export type StretchGroup = 'morning' | 'postWorkout' | 'night';
+/** How an exercise set is measured. */
+export type ExerciseMode = 'reps' | 'time';
 
 export type RoutineBlockKind = 'single' | 'superset';
 
@@ -33,12 +33,15 @@ export interface ExerciseItem {
   exerciseId?: string;
   name: string;
   sets: number;
+  /** Tracking mode; legacy items fall back to `durationSec !== undefined`. */
+  mode?: ExerciseMode;
   /** Rep-based work. */
   reps?: number;
   /** Timed work. */
   durationSec?: number;
   restSec: number;
-  weightKg?: number;
+  /** `null` means bodyweight; `undefined` only on legacy items. */
+  weightKg?: number | null;
 }
 
 export interface RoutineBlock {
@@ -50,13 +53,7 @@ export interface RoutineBlock {
   checked?: Record<string, boolean>;
 }
 
-export interface StretchGroups {
-  morning: RoutineBlock[];
-  postWorkout: RoutineBlock[];
-  night: RoutineBlock[];
-}
-
-/** Fixed daily routines that render inside Stretches on every date. */
+/** Fixed daily routines that render inside the Stretches total on every date. */
 export interface DailyFixedStretches {
   wakeUp: RoutineBlock[];
   bedtime: RoutineBlock[];
@@ -87,10 +84,49 @@ export interface CompletionSnapshot {
   updatedAt: number;
 }
 
+export type DailySetGroup = 'workout' | 'wakeUp' | 'postWorkout' | 'bedtime';
+
+/**
+ * Silent, granular per-exercise record for a single day. Kept for future AI
+ * analysis; never rendered raw in the UI.
+ */
+export interface DailySetEntry {
+  itemId: string;
+  blockId: string;
+  exerciseId?: string;
+  name: string;
+  section: 'workout' | 'stretches';
+  group: DailySetGroup;
+  mode: ExerciseMode;
+  targetSets: number;
+  completedSets: number;
+  reps: number | null;
+  durationSec: number | null;
+  restSec: number;
+  weightKg: number | null;
+  firstLoggedAt: number | null;
+  lastLoggedAt: number | null;
+  completionPct: number;
+}
+
+/** Silent, granular habit record for a single day. */
+export interface DailyHabitEntry {
+  habitId: string;
+  name: string;
+  type: HabitType;
+  target: number | null;
+  priority: CompletionWeight;
+  value: boolean | number;
+  complete: boolean;
+  loggedAt: number | null;
+  completionPct: number;
+}
+
 /** A weekday template (and the shape of a cloned daily routine). */
 export interface DayTemplate {
   workout: RoutineBlock[];
-  stretches: StretchGroups;
+  /** Post-workout stretches; daily Wake-up / Bedtime live in `DailyFixedStretches`. */
+  stretches: RoutineBlock[];
 }
 
 export type WeeklyPlan = Record<Weekday, DayTemplate>;
@@ -124,6 +160,12 @@ export interface DailyLog {
   body: DailyLogBody;
   /** Frozen completion percentage + weights captured for this date. */
   completion?: CompletionSnapshot;
+  /** Granular habit history for this date (silent AI-ready detail). */
+  habitEntries?: Record<string, DailyHabitEntry>;
+  /** Granular per-exercise set history for this date (silent AI-ready detail). */
+  setEntries?: Record<string, DailySetEntry>;
+  /** Last time anything on this date changed. */
+  updatedAt?: number;
 }
 
 export type GoalKind = 'physique' | 'general';

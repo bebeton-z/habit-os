@@ -95,6 +95,35 @@ export function playClick(intensity = 1): void {
   }
 }
 
+/** Short two-tone chime used by the session timer at 0:00. */
+export function playChime(): void {
+  if (!isSoundEnabled()) return;
+
+  try {
+    const ctx = getContext();
+    if (!ctx) return;
+
+    for (const [index, frequency] of [659.25, 987.77].entries()) {
+      const start = ctx.currentTime + index * 0.16;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(frequency, start);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.1, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.5);
+
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.55);
+    }
+  } catch {
+    // Feedback is non-critical.
+  }
+}
+
 /** Three-note harmonic chord when the whole day reaches 100%. */
 export function playCompletionChord(): void {
   if (!isSoundEnabled()) return;

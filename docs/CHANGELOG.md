@@ -296,3 +296,60 @@ Verified: toggling a habit in Chrome writes successfully with a clean console, s
 7. Settings → change "Your name" → Today greeting updates immediately.
 8. Next time-of-day window: reopen the app before answering and confirm the quick check-in sheet appears, `Later` dismisses it, and answering both fields closes it.
 
+
+---
+
+## Feature — Clean stretch architecture (2026-12-11)
+
+| File | Change |
+|---|---|
+| `src/lib/db/types.ts` | `ExerciseMode`; `DayTemplate.stretches` = post-workout only; `DailyFixedStretches`; `DailySetEntry` / `DailyHabitEntry`; `DailyLog.habitEntries` / `.setEntries` / `.updatedAt`; `ExerciseItem.mode` / `.weightKg`. |
+| `src/lib/routine.ts` | Rewritten section helpers (`collectStretchBlocks`, `itemMode`, `templateBlocks`), lenient `normalizeTemplate` / `normalizeFixedStretches`, and legacy Morning/Night folding. |
+| `src/lib/db/migrations.ts` | **New.** Raw v4 settings and daily-log migration that folds Morning/Night blocks into the daily fixed routines, signature-deduped with checked state merged. |
+| `src/lib/db/schema.ts`, `src/lib/db/index.ts` | Schema **v4** and the upgrade branch described above. |
+| `src/lib/db/entries.ts` | **New.** Silent granular set/habit entry builder, timestamp preservation, and `syncDailyEntries`. |
+| `src/lib/db/dailyLogs.ts` | `ensureDailyRoutine` accepts the daily fixed template and seeds granular entries once per day. |
+| `src/lib/db/customExercises.ts`, `src/lib/db/exercisePrefs.ts`, `src/lib/state/catalog.svelte.ts` | Custom exercise `hidden` flag, hidden-id settings key, and catalog rune state. |
+| `src/lib/state/body.svelte.ts` | New section model, fixed-template updates, catalog actions, session items / `completeSessionSet`, and completion-aware persistence. |
+| `src/lib/state/session.svelte.ts` | **New.** Full-screen session overlay state. |
+| `src/lib/components/SessionTimer.svelte` | **New.** Exercise selector, timed/reps sets, rest countdown, pause/resume, auto-advance, and immediate set persistence. |
+| `src/lib/components/RoutineSection.svelte` | Reps/Time segmented toggle above Sets, optional weight field, play shortcut, mode-aware labels. |
+| `src/lib/components/WeekDrawer.svelte` | Weekday editor reduced to Workout + Post-workout, plus the daily Wake-up/Bedtime template editor. |
+| `src/lib/components/CatalogManager.svelte` | **New.** Hide/unhide catalog entries, create custom exercises, delete custom entries. |
+| `src/lib/components/ExercisePicker.svelte` | Hidden entries filtered out; custom exercises accept mode and optional weight. |
+| `src/lib/components/ConsistencyHeatmap.svelte` | Prefers the persisted `completion.pct` over a recomputed score. |
+| `src/lib/feedback/audio.ts` | `playChime()` for timer completion. |
+| `src/lib/components/Icon.svelte` | `stats`, `gear`, `play`, `pause`, `eye`, `eyeOff`. |
+| `src/screens/Body.svelte` | Logging-only Body with Workout, Wake-up (daily), Post-workout, Bedtime (daily), Start Session, catalog and Week entry points. |
+| `src/screens/Stats.svelte` | **New.** Habits/Body pills, heatmap, streaks, habit breakdown, weight curve, check-in trends, insights, day notes. |
+| `src/screens/Today.svelte`, `src/screens/Settings.svelte` | Gear entries; Settings back button and debug storage card removed. |
+| `src/App.svelte`, `src/lib/state/app.svelte.ts` | Four tabs (`Today`, `Body`, `Stats`, `Chats`), Settings route, mounted `SessionTimer`. |
+
+### Data / schema
+
+- IndexedDB **v4**. No new object stores or indexes; the upgrade rewrites `settings.weeklyPlan`, `settings.dailyFixedStretches`, and every `dailyLogs` record.
+- New settings key: `hiddenExercises` (string array).
+- Granular history is additive: `setEntries` and `habitEntries` are rebuilt from the day's stored values, so existing data stays valid.
+
+### Behavior notes
+
+- "Stretches" now means the weekly post-workout block plus the two daily routines; the aggregate set total still feeds the Today Stretches card and completion ring.
+- Every timer set is written immediately; closing the overlay or reloading keeps completed sets and resumes at the next incomplete set.
+- Editing on Body changes today only. The Week drawer changes weekday templates; Wake-up/Bedtime changes there apply to future days.
+
+### Known limitations
+
+- Custom exercise deletion has no confirmation dialog yet; it removes the catalog record but leaves past logs untouched.
+- Timed-set countdown is not resumed after a reload (sets are), because the overlay is intentionally ephemeral.
+- The Stats note sheet reports weekly routine completion without the daily fixed stretches.
+
+### Manual verification on Android (Chrome, installed PWA)
+
+1. Open Body: Workout, Wake-up (daily), Post-workout, and Bedtime (daily) appear in that order; no "Stretches · Morning" or "Stretches · Night" remains.
+2. Expand any item and switch `Reps | Time`; confirm the volume control changes and an empty weight saves as bodyweight.
+3. Tap `Start Session`; verify it opens on the next incomplete exercise and shows `Name · Set X of Y`.
+4. Time mode: start a set, watch it reach `0:00`, hear the chime, and confirm the set count increments and rest countdown starts. Pause/resume and confirm the remaining time freezes.
+5. Reps mode: tap `Complete Set (+1)`, confirm the set is logged and rest starts; Minimize, reopen, and confirm the set count persisted.
+6. Open the Week drawer: only Workout and Stretches · Post-workout appear per weekday; edit Wake-up/Bedtime in Daily routines and confirm only future days change.
+7. Open the catalog: hide a built-in exercise, confirm it disappears from the picker, unhide it, create a custom exercise, then delete it.
+8. Check the bottom nav is `Today · Body · Stats · Chats`; open Stats and switch Habits/Body; tap a heatmap day to view its note.

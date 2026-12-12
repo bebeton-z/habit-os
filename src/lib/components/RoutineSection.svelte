@@ -1,11 +1,12 @@
 <script lang="ts">
   import type { Exercise } from '../data/exercises';
-  import type { ExerciseItem, RoutineBlock } from '../db/types';
+  import type { ExerciseItem, ExerciseMode, RoutineBlock } from '../db/types';
   import {
     blockName,
     createBlock,
     isBlockComplete,
-    itemDetailLabel
+    itemDetailLabel,
+    itemMode
   } from '../routine';
   import type { CustomExerciseDraft } from '../state/body.svelte';
   import ExercisePicker from './ExercisePicker.svelte';
@@ -19,6 +20,7 @@
     customExercises,
     onChange,
     onToggle,
+    onStartSession,
     onCreateCustom,
     showHeader = true,
     emptyHint = 'No exercises yet.'
@@ -31,6 +33,7 @@
     customExercises: Exercise[];
     onChange: (blocks: RoutineBlock[]) => void;
     onToggle?: (blockId: string) => void;
+    onStartSession?: (itemId: string) => void;
     onCreateCustom: (draft: CustomExerciseDraft) => Promise<Exercise>;
     emptyHint?: string;
   } = $props();
@@ -114,12 +117,33 @@
     updateItem(blockId, itemId, { [field]: next });
   }
 
+  /** Switches between rep-based and timed tracking, keeping sensible defaults. */
+  function setMode(blockId: string, itemId: string, mode: ExerciseMode): void {
+    const block = blocks.find((entry) => entry.blockId === blockId);
+    const item = block?.items.find((entry) => entry.itemId === itemId);
+    if (!item || itemMode(item) === mode) return;
+
+    if (mode === 'time') {
+      updateItem(blockId, itemId, {
+        mode,
+        durationSec: item.durationSec ?? 30,
+        reps: undefined
+      });
+    } else {
+      updateItem(blockId, itemId, {
+        mode,
+        reps: item.reps ?? 10,
+        durationSec: undefined
+      });
+    }
+  }
+
   function setWeight(blockId: string, itemId: string, raw: string): void {
-    const parsed = Number.parseFloat(raw.replace(',', '.'));
     if (raw.trim() === '') {
-      updateItem(blockId, itemId, { weightKg: undefined });
+      updateItem(blockId, itemId, { weightKg: null });
       return;
     }
+    const parsed = Number.parseFloat(raw.replace(',', '.'));
     if (!Number.isFinite(parsed) || parsed <= 0 || parsed >= 500) return;
     updateItem(blockId, itemId, { weightKg: Math.round(parsed * 10) / 10 });
   }
@@ -188,6 +212,17 @@
               </p>
             </div>
 
+            {#if onStartSession && block.items[0]}
+              <button
+                type="button"
+                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/10 text-emerald-300 transition-transform active:scale-90"
+                aria-label={`Start ${blockName(block)} session`}
+                onclick={() => onStartSession?.(block.items[0]!.itemId)}
+              >
+                <Icon name="play" size={16} />
+              </button>
+            {/if}
+
             {#if editable}
               <button
                 type="button"
@@ -222,6 +257,31 @@
 
                   <div class="mt-1 space-y-1">
                     <div class="flex items-center gap-1">
+                      <span class="w-12 text-[11px] text-slate-400">Type</span>
+                      <div class="flex flex-1 rounded-lg border border-white/10 bg-surface-1 p-0.5">
+                        {#each [{ value: 'reps', label: 'Reps' }, { value: 'time', label: 'Time' }] as option (option.value)}
+                          <button
+                            type="button"
+                            class="min-h-9 flex-1 rounded-md text-[11px] font-semibold transition-colors {itemMode(
+                              item
+                            ) === option.value
+                              ? 'bg-accent/20 text-emerald-200'
+                              : 'text-slate-400'}"
+                            aria-pressed={itemMode(item) === option.value}
+                            onclick={() =>
+                              setMode(
+                                block.blockId,
+                                item.itemId,
+                                option.value as ExerciseMode
+                              )}
+                          >
+                            {option.label}
+                          </button>
+                        {/each}
+                      </div>
+                    </div>
+
+                    <div class="flex items-center gap-1">
                       <span class="w-12 text-[11px] text-slate-400">Sets</span>
                       <button
                         type="button"
@@ -246,26 +306,26 @@
                       </button>
                     </div>
 
-                    {#if item.durationSec !== undefined}
+                    {#if itemMode(item) === 'time'}
                       <div class="flex items-center gap-1">
-                        <span class="w-12 text-[11px] text-slate-400">Time</span>
+                        <span class="w-12 text-[11px] text-slate-400">Duration</span>
                         <button
                           type="button"
                           class="flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-surface-1 text-slate-200 transition-transform active:scale-90 disabled:opacity-30"
                           aria-label="Less time"
-                          disabled={item.durationSec <= 5}
+                          disabled={(item.durationSec ?? 0) <= 5}
                           onclick={() => stepItem(block.blockId, item.itemId, 'durationSec', -15)}
                         >
                           <Icon name="minus" size={16} />
                         </button>
                         <span class="flex-1 text-center text-sm font-semibold tabular-nums text-slate-100">
-                          {item.durationSec}s
+                          {item.durationSec ?? 0}s
                         </span>
                         <button
                           type="button"
                           class="flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-surface-1 text-slate-200 transition-transform active:scale-90 disabled:opacity-30"
                           aria-label="More time"
-                          disabled={item.durationSec >= 900}
+                          disabled={(item.durationSec ?? 0) >= 900}
                           onclick={() => stepItem(block.blockId, item.itemId, 'durationSec', 15)}
                         >
                           <Icon name="plus" size={16} />

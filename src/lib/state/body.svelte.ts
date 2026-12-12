@@ -1,10 +1,11 @@
-import { listCustomExercises, saveCustomExercises } from '../db/customExercises';
+import { deleteCustomExercise as removeCustomExercise, listCustomExercises, saveCustomExercises } from '../db/customExercises';
 import {
   ensureDailyRoutine,
   getDailyLog,
   listDailyLogs,
   saveDailyLog
 } from '../db/dailyLogs';
+import { buildSetEntry, syncDailyEntries } from '../db/entries';
 import { getDailyFixedStretches, saveDailyFixedStretches } from '../db/fixedStretches';
 import { listHabits } from '../db/habits';
 import { getWeeklyPlan, saveWeeklyPlan } from '../db/plan';
@@ -13,9 +14,9 @@ import type {
   DailyLog,
   DailyLogBody,
   DayTemplate,
+  ExerciseMode,
   Habit,
   RoutineBlock,
-  StretchGroup,
   Weekday,
   WeeklyPlan
 } from '../db/types';
@@ -26,28 +27,37 @@ import { pulse } from '../feedback/haptics';
 import { computeCompletion, stretchSetCounts, workoutSetCounts } from '../completion';
 import {
   cloneBlocks,
-  cloneFixedStretches,
   cloneTemplateForDay,
   collectStretchBlocks,
   emptyFixedStretches,
   emptyWeeklyPlan,
   ensuredChecked,
   isBlockComplete,
+  itemMode,
   sectionHasChecked,
   templateBlocks,
   totalSets
 } from '../routine';
+import { setExerciseHidden } from './catalog.svelte';
 import { priorityState } from './priorities.svelte';
 
 export type FixedStretchKey = 'wakeUp' | 'bedtime';
 
-/** `workout`, the three weekly stretch sub-groups, and the two fixed routines. */
-export type RoutineSectionKey = 'workout' | StretchGroup | FixedStretchKey;
+/** Workout, the weekly post-workout stretches, and the two daily fixed routines. */
+export type RoutineSectionKey = 'workout' | 'wakeUp' | 'postWorkout' | 'bedtime';
+
+/** Section order used by the day view and the session picker. */
+export const ROUTINE_SECTION_ORDER: readonly RoutineSectionKey[] = [
+  'workout',
+  'wakeUp',
+  'postWorkout',
+  'bedtime'
+];
 
 export interface BodyState {
   dateKey: string;
   log: DailyLog | null;
-  /** Every stored log, ascending by date (heatmap, trend, last weight). */
+  /** Every stored log, ascending by date (stats and last weight). */
   logs: DailyLog[];
   /** Habit definitions (including archived) so scoring knows counter targets. */
   habits: Habit[];
@@ -76,7 +86,32 @@ export interface CustomExerciseDraft {
   category: ExerciseCategory;
   equipment: string;
   primaryMuscles: string[];
+  mode: ExerciseMode;
+  weightKg: number | null;
 }
+
+/** One selectable exercise inside the full-screen session timer. */
+export interface SessionItem {
+  itemId: string;
+  blockId: string;
+  section: RoutineSectionKey;
+  groupLabel: string;
+  name: string;
+  mode: ExerciseMode;
+  targetSets: number;
+  completedSets: number;
+  reps: number | null;
+  durationSec: number | null;
+  restSec: number;
+  weightKg: number | null;
+}
+
+const SECTION_LABELS: Record<RoutineSectionKey, string> = {
+  workout: 'Workout',
+  wakeUp: 'Wake-up (daily)',
+  postWorkout: 'Post-workout',
+  bedtime: 'Bedtime (daily)'
+};
 
 function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
@@ -86,17 +121,11 @@ function isFixedKey(section: RoutineSectionKey): section is FixedStretchKey {
   return section === 'wakeUp' || section === 'bedtime';
 }
 
-function routineBlocksFor(
-  routine: DayTemplate,
-  section: 'workout' | StretchGroup
-): RoutineBlock[] {
-  return section === 'workout' ? routine.workout : routine.stretches[section];
-}
-
 function sectionBlocksOf(log: DailyLog, section: RoutineSectionKey): RoutineBlock[] {
   if (isFixedKey(section)) return log.body.fixedStretches?.[section] ?? [];
   const routine = log.body.routine;
-  return routine ? routineBlocksFor(routine, section) : [];
+  if (!routine) return [];
+  return section === 'workout' ? routine.workout : routine.stretches;
 }
 
 function setSectionBlocks(
@@ -112,7 +141,7 @@ function setSectionBlocks(
   const routine = log.body.routine;
   if (!routine) return;
   if (section === 'workout') routine.workout = blocks;
-  else routine.stretches[section] = blocks;
+  else routine.stretches = blocks;
 }
 
 /** Keeps stored set progress inside the current planned totals. */
@@ -166,6 +195,7 @@ function persistLog(): void {
     stretches2x: priorityState.stretches2x
   });
   reconcileSetProgress(log);
+  syncDailyEntries(log, bodyState.habits);
   void saveDailyLog($state.snapshot(log)).catch((cause: unknown) => {
     bodyState.error = errorMessage(cause);
   });
@@ -194,7 +224,10 @@ export function setBodyFields(patch: Partial<DailyLogBody>): void {
   persistLog();
 }
 
-/** Applies a block list from the editor to today's routine (today only). */
+/**
+ * Applies a block list to today's snapshot only. Future templates and past days
+ * are never touched (fixed routines are edited through `updateFixedTemplate`).
+ */
 export function updateDayBlocks(section: RoutineSectionKey, blocks: RoutineBlock[]): void {
   const log = bodyState.log;
   if (!log) return;
@@ -206,15 +239,15 @@ export function updateDayBlocks(section: RoutineSectionKey, blocks: RoutineBlock
   });
   setSectionBlocks(log, section, next);
 
-  // Editing a fixed routine also updates the daily default for future days.
-  if (isFixedKey(section)) {
-    bodyState.fixedStretches[section] = templateBlocks(blocks);
-    persistFixed();
-  }
-
   playClick();
   pulse();
   persistLog();
+}
+
+/** Edits the Wake-up / Bedtime template that applies to all future days. */
+export function updateFixedTemplate(kind: FixedStretchKey, blocks: RoutineBlock[]): void {
+  bodyState.fixedStretches[kind] = templateBlocks(blocks);
+  persistFixed();
 }
 
 /** Checks or unchecks every item in a block; supersets toggle as a unit. */
@@ -232,6 +265,17 @@ export function toggleDayBlock(section: RoutineSectionKey, blockId: string): voi
 
   const checked = ensuredChecked(block);
   for (const item of block.items) checked[item.itemId] = !wasComplete;
+
+  // Granular per-item progress follows the block toggle.
+  log.setEntries ??= {};
+  for (const item of block.items) {
+    const existing = log.setEntries[item.itemId];
+    if (!existing) continue;
+    log.setEntries[item.itemId] = {
+      ...existing,
+      completedSets: wasComplete ? 0 : existing.targetSets
+    };
+  }
 
   const key = section === 'workout' ? 'workout' : 'stretches';
   const total = key === 'workout' ? beforeWorkout.total : beforeStretches.total;
@@ -253,12 +297,12 @@ export function updatePlanBlocks(
   section: RoutineSectionKey,
   blocks: RoutineBlock[]
 ): void {
-  // The Week drawer only edits the weekday template, never the fixed routines.
+  // The Week drawer edits the weekday template only (never the daily fixed routines).
   if (isFixedKey(section)) return;
 
   const template = bodyState.plan[weekday];
   if (section === 'workout') template.workout = blocks;
-  else template.stretches[section] = blocks;
+  else template.stretches = blocks;
   playClick();
   pulse();
   persistPlan();
@@ -266,7 +310,7 @@ export function updatePlanBlocks(
   // Keep today in sync when the edited weekday is today and that section has
   // nothing checked off yet, so template edits are visible immediately.
   const routine = bodyState.log?.body.routine;
-  const todayBlocks = routine ? routineBlocksFor(routine, section) : [];
+  const todayBlocks = routine ? sectionBlocksOf(bodyState.log!, section) : [];
   if (
     routine &&
     bodyState.log?.date === todayKey() &&
@@ -274,7 +318,7 @@ export function updatePlanBlocks(
     !sectionHasChecked(todayBlocks)
   ) {
     if (section === 'workout') routine.workout = cloneBlocks(blocks);
-    else routine.stretches[section] = cloneBlocks(blocks);
+    else routine.stretches = cloneBlocks(blocks);
     persistLog();
   }
 }
@@ -293,6 +337,106 @@ export function syncTodayFromTemplate(): void {
   persistLog();
 }
 
+/* ----------------------------- session timer ----------------------------- */
+
+/** Every scheduled exercise for today, in day order. */
+export function sessionItems(): SessionItem[] {
+  const log = bodyState.log;
+  if (!log) return [];
+  const entries = log.setEntries ?? {};
+  const items: SessionItem[] = [];
+
+  for (const section of ROUTINE_SECTION_ORDER) {
+    for (const block of sectionBlocksOf(log, section)) {
+      for (const item of block.items) {
+        const targetSets = Math.max(1, Math.round(item.sets || 1));
+        const stored = entries[item.itemId]?.completedSets;
+        const completedSets =
+          block.checked?.[item.itemId] === true
+            ? targetSets
+            : Math.min(targetSets, Math.max(0, stored ?? 0));
+        const mode = itemMode(item);
+        items.push({
+          itemId: item.itemId,
+          blockId: block.blockId,
+          section,
+          groupLabel: SECTION_LABELS[section],
+          name: item.name,
+          mode,
+          targetSets,
+          completedSets,
+          reps: mode === 'reps' ? Math.max(1, Math.round(item.reps ?? 0)) : null,
+          durationSec: mode === 'time' ? Math.max(1, Math.round(item.durationSec ?? 0)) : null,
+          restSec: Math.max(0, Math.round(item.restSec ?? 0)),
+          weightKg: typeof item.weightKg === 'number' ? item.weightKg : null
+        });
+      }
+    }
+  }
+
+  return items;
+}
+
+/** First scheduled exercise that still has sets left (session default). */
+export function nextSessionItem(): SessionItem | null {
+  return sessionItems().find((item) => item.completedSets < item.targetSets) ?? null;
+}
+
+/** Logs exactly one completed set for an exercise; returns false when done. */
+export function completeSessionSet(itemId: string): boolean {
+  const log = bodyState.log;
+  if (!log) return false;
+
+  for (const section of ROUTINE_SECTION_ORDER) {
+    const blocks = sectionBlocksOf(log, section);
+    const block = blocks.find((entry) =>
+      entry.items.some((item) => item.itemId === itemId)
+    );
+    if (!block) continue;
+    const item = block.items.find((entry) => entry.itemId === itemId);
+    if (!item) return false;
+
+    const checked = ensuredChecked(block);
+    const targetSets = Math.max(1, Math.round(item.sets || 1));
+    const existing = log.setEntries?.[itemId];
+    const current = checked[item.itemId]
+      ? targetSets
+      : Math.min(targetSets, Math.max(0, existing?.completedSets ?? 0));
+    if (current >= targetSets) return false;
+
+    const next = current + 1;
+    checked[item.itemId] = next >= targetSets;
+
+    log.setEntries ??= {};
+    log.setEntries[itemId] = buildSetEntry(
+      log,
+      { section: section === 'workout' ? 'workout' : 'stretches', group: section },
+      block,
+      item,
+      next,
+      existing
+    );
+
+    const key = section === 'workout' ? 'workout' : 'stretches';
+    const counts = key === 'workout' ? workoutSetCounts(log) : stretchSetCounts(log);
+    const base = {
+      workout: log.body.setProgress?.workout ?? counts.done,
+      stretches: log.body.setProgress?.stretches ?? counts.done
+    };
+    base[key] = Math.min(counts.total, base[key] + 1);
+    log.body.setProgress = base;
+
+    playClick();
+    pulse();
+    persistLog();
+    return true;
+  }
+
+  return false;
+}
+
+/* --------------------------- exercise catalog --------------------------- */
+
 export async function createCustomExercise(draft: CustomExerciseDraft): Promise<Exercise> {
   const name = draft.name.trim();
   if (!name) throw new Error('Give the exercise a name first.');
@@ -303,7 +447,10 @@ export async function createCustomExercise(draft: CustomExerciseDraft): Promise<
     category: draft.category,
     equipment: draft.equipment.trim() || 'None',
     primaryMuscles: draft.primaryMuscles.map((muscle) => muscle.trim()).filter(Boolean),
-    isCustom: true
+    isCustom: true,
+    hidden: false,
+    mode: draft.mode,
+    weightKg: draft.weightKg
   };
 
   const next = [...bodyState.customExercises, exercise].sort((a, b) =>
@@ -314,6 +461,33 @@ export async function createCustomExercise(draft: CustomExerciseDraft): Promise<
   playClick();
   pulse();
   return exercise;
+}
+
+/** Hides/unhides a catalog exercise; past logs and blocks stay untouched. */
+export async function setCatalogExerciseHidden(
+  exercise: Exercise,
+  hidden: boolean
+): Promise<void> {
+  await setExerciseHidden(exercise.exerciseId, hidden, exercise.isCustom === true);
+  if (exercise.isCustom) {
+    bodyState.customExercises = bodyState.customExercises.map((entry) =>
+      entry.exerciseId === exercise.exerciseId ? { ...entry, hidden } : entry
+    );
+  }
+  playClick();
+  pulse();
+}
+
+/** Permanently deletes a custom exercise (built-in entries can only be hidden). */
+export async function deleteCustomExerciseEntry(exercise: Exercise): Promise<void> {
+  if (!exercise.isCustom) return;
+  await removeCustomExercise(exercise.exerciseId);
+  bodyState.customExercises = bodyState.customExercises.filter(
+    (entry) => entry.exerciseId !== exercise.exerciseId
+  );
+  await setExerciseHidden(exercise.exerciseId, false, false);
+  playClick();
+  pulse();
 }
 
 /** Saves a note on any date, creating a minimal log if the day had no data. */

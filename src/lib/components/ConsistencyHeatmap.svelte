@@ -83,10 +83,20 @@
         continue;
       }
 
-      const parts = [habitRatio(log), routineRatio(log), biometricRatio(log)].filter(
-        (value): value is number => value !== null
-      );
-      const score = parts.length === 0 ? 0 : parts.reduce((sum, value) => sum + value, 0) / parts.length;
+      // Prefer the persisted completion snapshot: it is frozen for that day and
+      // reflects the real weighted score, not a recomputed guess.
+      const stored = log.completion?.pct;
+      const score =
+        typeof stored === 'number'
+          ? Math.min(1, Math.max(0, stored / 100))
+          : (() => {
+              const parts = [habitRatio(log), routineRatio(log), biometricRatio(log)].filter(
+                (value): value is number => value !== null
+              );
+              return parts.length === 0
+                ? 0
+                : parts.reduce((sum, value) => sum + value, 0) / parts.length;
+            })();
       result.push({ date, score, level: levelFor(score) });
     }
 

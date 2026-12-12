@@ -1,5 +1,6 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import { SLOT_ORDER } from '../habit-slots';
+import { migrateDailyLogV4, migrateSettingsV4 } from './migrations';
 import { DB_NAME, DB_VERSION, type HabitOSDB } from './schema';
 import type { Habit } from './types';
 
@@ -15,6 +16,9 @@ let dbPromise: Promise<IDBPDatabase<HabitOSDB>> | null = null;
  * - v3: retire per-habit `goalTag` (purged) and drop the obsolete `activeGoalTag`
  *   filter setting. Weekly plan, goal history, custom exercises, and daily
  *   routines live in existing stores, so no new object stores are needed.
+ * - v4: clean stretch architecture. Legacy Morning / Night stretch sub-groups are
+ *   folded into the daily `Wake-up` / `Bedtime` routines; the weekly plan keeps
+ *   only Workout + Post-workout stretches. Existing checked state is preserved.
  */
 export function getDB(): Promise<IDBPDatabase<HabitOSDB>> {
   if (!dbPromise) {
@@ -68,6 +72,27 @@ export function getDB(): Promise<IDBPDatabase<HabitOSDB>> {
             }
           }
           await tx.objectStore('settings').delete('activeGoalTag');
+        }
+
+        if (oldVersion >= 1 && oldVersion < 4) {
+          const settings = tx.objectStore('settings');
+          const planEntry = await settings.get('weeklyPlan');
+          const fixedEntry = await settings.get('dailyFixedStretches');
+          if (planEntry !== undefined) {
+            const migrated = migrateSettingsV4(planEntry.value, fixedEntry?.value);
+            await settings.put({ key: 'weeklyPlan', value: migrated.weeklyPlan });
+            await settings.put({
+              key: 'dailyFixedStretches',
+              value: migrated.dailyFixedStretches
+            });
+          }
+
+          const logs = tx.objectStore('dailyLogs');
+          const stored = await logs.getAll();
+          for (const log of stored) {
+            const migrated = migrateDailyLogV4(log) as typeof log;
+            await logs.put(migrated);
+          }
         }
       },
       blocked() {

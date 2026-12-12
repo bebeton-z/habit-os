@@ -3,9 +3,11 @@
   import { appState, goTo, type Screen } from './lib/state/app.svelte';
   import Today from './screens/Today.svelte';
   import Body from './screens/Body.svelte';
+  import Stats from './screens/Stats.svelte';
   import Chats from './screens/Chats.svelte';
   import Settings from './screens/Settings.svelte';
   import QuickCheckin from './lib/components/QuickCheckin.svelte';
+  import SessionTimer from './lib/components/SessionTimer.svelte';
 
   interface Tab {
     id: Screen;
@@ -15,8 +17,8 @@
   const tabs: Tab[] = [
     { id: 'today', label: 'Today' },
     { id: 'body', label: 'Body' },
-    { id: 'chats', label: 'Chats' },
-    { id: 'settings', label: 'Settings' }
+    { id: 'stats', label: 'Stats' },
+    { id: 'chats', label: 'Chats' }
   ];
 </script>
 
@@ -28,6 +30,8 @@
       <Today />
     {:else if appState.screen === 'body'}
       <Body />
+    {:else if appState.screen === 'stats'}
+      <Stats />
     {:else if appState.screen === 'chats'}
       <Chats />
     {:else}
@@ -59,3 +63,4 @@
 </div>
 
 <QuickCheckin />
+<SessionTimer />

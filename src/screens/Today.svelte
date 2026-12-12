@@ -140,6 +140,14 @@
         >
           <Icon name="pencil" size={18} />
         </button>
+        <button
+          type="button"
+          class="-my-2 flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 transition-transform active:scale-90"
+          aria-label="Settings"
+          onclick={() => goTo('settings')}
+        >
+          <Icon name="gear" size={18} />
+        </button>
       </div>
       <h1 class="mt-1 truncate text-lg font-semibold text-slate-100">
         Hello, {profileState.name}!

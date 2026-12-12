@@ -1,4 +1,5 @@
 import { ensureDailyRoutine, getDailyLog, listDailyLogs, saveDailyLog } from '../db/dailyLogs';
+import { syncDailyEntries } from '../db/entries';
 import { getDailyFixedStretches } from '../db/fixedStretches';
 import { listHabits, saveHabit, saveHabits, setHabitActive, sortHabits } from '../db/habits';
 import { getWeeklyPlan } from '../db/plan';
@@ -75,7 +76,10 @@ function snapshotLog(log: DailyLog): DailyLog {
     date: log.date,
     habits: { ...log.habits },
     body: { ...log.body },
-    completion: log.completion
+    completion: log.completion,
+    habitEntries: log.habitEntries,
+    setEntries: log.setEntries,
+    updatedAt: log.updatedAt
   };
 }
 
@@ -191,7 +195,10 @@ export async function loadToday(): Promise<void> {
       stored.totalWeight !== completion.totalWeight ||
       JSON.stringify(stored.weights) !== JSON.stringify(completion.weights);
     log.completion = completion;
-    if (changed) await saveDailyLog(snapshotLog(log));
+    if (changed) {
+      syncDailyEntries(log, allHabits);
+      await saveDailyLog(snapshotLog(log));
+    }
 
     todayState.dateKey = dateKey;
     todayState.viewDate = dateKey;
@@ -251,6 +258,7 @@ function persistLog(): void {
     log.date === todayState.dateKey
       ? computeCompletion(todayState.allHabits, log, priorityConfig())
       : rescoreCompletion(todayState.allHabits, log, priorityConfig());
+  syncDailyEntries(log, todayState.allHabits);
 
   const index = todayState.logs.findIndex((entry) => entry.date === log.date);
   if (index >= 0) todayState.logs[index] = log;
@@ -270,6 +278,7 @@ export function refreshTodayCompletion(): void {
   if (!todayLog) return;
 
   todayLog.completion = computeCompletion(todayState.allHabits, todayLog, priorityConfig());
+  syncDailyEntries(todayLog, todayState.allHabits);
   if (todayState.viewDate === todayState.dateKey) todayState.log = todayLog;
   todayState.streak = computeStreak(todayState.allHabits, todayState.logs, todayState.dateKey);
   void saveDailyLog(snapshotLog(todayLog)).catch((cause: unknown) => {

@@ -1,14 +1,19 @@
 <script lang="ts">
   import type { Exercise } from '../data/exercises';
-  import type { DayTemplate, RoutineBlock, Weekday, WeeklyPlan } from '../db/types';
+  import type {
+    DailyFixedStretches,
+    DayTemplate,
+    RoutineBlock,
+    Weekday,
+    WeeklyPlan
+  } from '../db/types';
   import { WEEKDAYS, WEEKDAY_SHORT_LABELS, todayKey, weekdayOfKey } from '../date';
-  import {
-    STRETCH_LABELS,
-    STRETCH_ORDER,
-    countTemplateBlocks,
-    routinesDiffer
-  } from '../routine';
-  import type { CustomExerciseDraft, RoutineSectionKey } from '../state/body.svelte';
+  import { countTemplateBlocks, routinesDiffer } from '../routine';
+  import type {
+    CustomExerciseDraft,
+    FixedStretchKey,
+    RoutineSectionKey
+  } from '../state/body.svelte';
   import Icon from './Icon.svelte';
   import RoutineSection from './RoutineSection.svelte';
 
@@ -16,9 +21,11 @@
     open = false,
     plan,
     todayRoutine = undefined,
+    fixedStretches,
     customExercises,
     onClose,
     onUpdateBlocks,
+    onUpdateFixed,
     onSyncToday,
     onCreateCustom
   }: {
@@ -26,6 +33,7 @@
     plan: WeeklyPlan;
     /** Today's independent routine copy, used to detect template drift. */
     todayRoutine?: DayTemplate | undefined;
+    fixedStretches: DailyFixedStretches;
     customExercises: Exercise[];
     onClose: () => void;
     onUpdateBlocks: (
@@ -33,6 +41,7 @@
       section: RoutineSectionKey,
       blocks: RoutineBlock[]
     ) => void;
+    onUpdateFixed: (kind: FixedStretchKey, blocks: RoutineBlock[]) => void;
     onSyncToday?: () => void;
     onCreateCustom: (draft: CustomExerciseDraft) => Promise<Exercise>;
   } = $props();
@@ -148,19 +157,50 @@
 
           <div class="my-4 border-t border-white/5"></div>
 
-          <div class="space-y-3">
-            {#each STRETCH_ORDER as group (group)}
-              <RoutineSection
-                title={`Stretches · ${STRETCH_LABELS[group]}`}
-                blocks={template.stretches[group]}
-                editable
-                {customExercises}
-                onChange={(blocks) => update(group, blocks)}
-                {onCreateCustom}
-                emptyHint="No stretches in this sub-group."
-              />
-            {/each}
+          <RoutineSection
+            title="Stretches · Post-workout"
+            blocks={template.stretches}
+            editable
+            {customExercises}
+            onChange={(blocks) => update('postWorkout', blocks)}
+            {onCreateCustom}
+            emptyHint="No post-workout stretches yet."
+          />
+        </div>
+
+        <div class="mt-3 rounded-2xl border border-sky-400/15 bg-surface-1 p-3">
+          <div class="flex items-baseline justify-between gap-2 px-1">
+            <h3 class="text-sm font-semibold text-slate-200">Daily routines</h3>
+            <span class="text-[10px] uppercase tracking-wide text-slate-500">All 7 days</span>
           </div>
+          <p class="mt-1 px-1 text-[11px] leading-4 text-slate-500">
+            Wake-up and Bedtime appear every day. Changes apply to future days and never rewrite
+            past logs.
+          </p>
+
+          <div class="mt-3">
+            <RoutineSection
+              title="Wake-up (daily)"
+              blocks={fixedStretches.wakeUp}
+              editable
+              {customExercises}
+              onChange={(blocks) => onUpdateFixed('wakeUp', blocks)}
+              {onCreateCustom}
+              emptyHint="Add the stretches you do every morning."
+            />
+          </div>
+
+          <div class="my-4 border-t border-white/5"></div>
+
+          <RoutineSection
+            title="Bedtime (daily)"
+            blocks={fixedStretches.bedtime}
+            editable
+            {customExercises}
+            onChange={(blocks) => onUpdateFixed('bedtime', blocks)}
+            {onCreateCustom}
+            emptyHint="Add the stretches you do every night."
+          />
         </div>
       </div>
     </div>

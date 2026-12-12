@@ -4,6 +4,8 @@
  * their own exercises; those live in IndexedDB and are marked `isCustom`.
  */
 
+import type { ExerciseMode } from '../db/types';
+
 export type ExerciseCategory = 'Home' | 'Gym' | 'Stretches';
 
 export interface Exercise {
@@ -13,6 +15,12 @@ export interface Exercise {
   equipment: string;
   primaryMuscles: string[];
   isCustom?: boolean;
+  /** Hidden from the picker; past logs and existing blocks stay untouched. */
+  hidden?: boolean;
+  /** Default tracking mode for new blocks built from this exercise. */
+  mode?: ExerciseMode;
+  /** Default weight in kg (`null` = bodyweight). */
+  weightKg?: number | null;
 }
 
 const HOME: Exercise[] = [

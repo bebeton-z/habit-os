@@ -7,6 +7,8 @@
     type ExerciseCategory
   } from '../data/exercises';
   import type { CustomExerciseDraft } from '../state/body.svelte';
+  import type { ExerciseMode } from '../db/types';
+  import { isExerciseHidden } from '../state/catalog.svelte';
   import Icon from './Icon.svelte';
 
   let {
@@ -42,8 +44,14 @@
   let customCategory = $state<ExerciseCategory>('Home');
   let customEquipment = $state('');
   let customMuscles = $state('');
+  let customMode = $state<ExerciseMode>('reps');
+  let customWeight = $state('');
 
-  const pool = $derived([...EXERCISES, ...customExercises]);
+  const pool = $derived(
+    [...EXERCISES, ...customExercises].filter(
+      (exercise) => !isExerciseHidden(exercise.exerciseId) && exercise.hidden !== true
+    )
+  );
   const filtered = $derived(searchExercises(pool, query, category));
   const selectedExercises = $derived(
     selected
@@ -61,6 +69,8 @@
       customName = '';
       customEquipment = '';
       customMuscles = '';
+      customMode = 'reps';
+      customWeight = '';
     }
   });
 
@@ -93,6 +103,7 @@
     busy = true;
     formError = null;
     try {
+      const parsedWeight = Number.parseFloat(customWeight.replace(',', '.'));
       const exercise = await onCreateCustom({
         name: customName,
         category: customCategory,
@@ -100,11 +111,18 @@
         primaryMuscles: customMuscles
           .split(',')
           .map((muscle) => muscle.trim())
-          .filter(Boolean)
+          .filter(Boolean),
+        mode: customMode,
+        weightKg:
+          Number.isFinite(parsedWeight) && parsedWeight > 0 && parsedWeight < 500
+            ? Math.round(parsedWeight * 10) / 10
+            : null
       });
       customName = '';
       customEquipment = '';
       customMuscles = '';
+      customMode = 'reps';
+      customWeight = '';
       view = 'list';
       query = '';
       if (multi) selected = [...selected, exercise.exerciseId];
@@ -187,6 +205,41 @@
               {/each}
             </div>
           </div>
+
+          <div class="mt-4">
+            <p class="text-xs font-medium text-slate-400">Tracking</p>
+            <div class="mt-1.5 grid grid-cols-2 gap-1.5">
+              {#each [{ value: 'reps', label: 'Reps' }, { value: 'time', label: 'Time' }] as option (option.value)}
+                <button
+                  type="button"
+                  class="min-h-11 rounded-xl border px-1 text-xs font-medium transition-colors {customMode ===
+                  option.value
+                    ? 'border-accent/60 bg-accent/10 text-emerald-200'
+                    : 'border-white/10 bg-surface-2 text-slate-300'}"
+                  aria-pressed={customMode === option.value}
+                  onclick={() => (customMode = option.value as ExerciseMode)}
+                >
+                  {option.label}
+                </button>
+              {/each}
+            </div>
+            <span class="mt-1 block text-[11px] text-slate-500">
+              {customMode === 'time' ? 'Sets are timed in seconds.' : 'Sets are counted in reps.'}
+            </span>
+          </div>
+
+          <label class="mt-4 block">
+            <span class="text-xs font-medium text-slate-400">Weight (kg)</span>
+            <input
+              class="mt-1.5 h-12 w-full rounded-xl border border-white/10 bg-surface-2 px-3 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-accent/60"
+              type="text"
+              inputmode="decimal"
+              bind:value={customWeight}
+              maxlength={6}
+              autocomplete="off"
+              placeholder="Optional, leave empty for bodyweight"
+            />
+          </label>
 
           <label class="mt-4 block">
             <span class="text-xs font-medium text-slate-400">Equipment</span>

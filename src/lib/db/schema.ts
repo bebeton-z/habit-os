@@ -2,10 +2,10 @@ import type { DBSchema } from 'idb';
 import type { DailyLog, Habit, Message, SettingEntry, Thread } from './types';
 
 export const DB_NAME = 'habit_body_os';
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 
 /**
- * IndexedDB schema (v3). Every future data-model change must bump
+ * IndexedDB schema (v4). Every future data-model change must bump
  * `DB_VERSION` and add a migration branch in `src/lib/db/index.ts`.
  */
 export interface HabitOSDB extends DBSchema {

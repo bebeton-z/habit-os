@@ -5,6 +5,7 @@ import {
   collectStretchBlocks,
   completedSets
 } from '../routine';
+import { syncDailyEntries } from './entries';
 import { getDB } from './index';
 import { toPlain } from './plain';
 import type { DailyFixedStretches, DailyLog, Habit, WeeklyPlan } from './types';
@@ -85,6 +86,13 @@ export async function ensureDailyRoutine(
         }
       }
     };
+    changed = true;
+  }
+
+  // Silent granular history: created once, then updated on every write.
+  if (!next.habitEntries || !next.setEntries) {
+    next = { ...next };
+    syncDailyEntries(next, activeHabits);
     changed = true;
   }
 
