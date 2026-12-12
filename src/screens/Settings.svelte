@@ -10,7 +10,8 @@
   } from '../lib/state/feedback.svelte';
   import { loadGoals, goalsState, currentGoalText, currentGoalDate, saveGoal } from '../lib/state/goals.svelte';
   import { loadProfile, profileState, setUserName } from '../lib/state/profile.svelte';
-  import { goTo } from '../lib/state/app.svelte';
+  import { goBack, goTo } from '../lib/state/app.svelte';
+  import { aiState, clearAiKey, loadAiKey, saveAiKey } from '../lib/state/ai.svelte';
 
   let nameDraft = $state('');
   let nameSaving = $state(false);
@@ -24,6 +25,11 @@
   let feedbackError = $state<string | null>(null);
   let hapticsSupported = $state(true);
 
+  let keyDraft = $state('');
+  let keyVisible = $state(false);
+  let keySaving = $state(false);
+  let keyError = $state<string | null>(null);
+
   const physiqueCurrent = $derived(currentGoalText('physique'));
   const generalCurrent = $derived(currentGoalText('general'));
   const physiqueChanged = $derived(
@@ -35,11 +41,15 @@
   const nameChanged = $derived(
     nameDraft.trim().length > 0 && nameDraft.trim() !== profileState.name
   );
+  const keyChanged = $derived(keyDraft.trim().length > 0 && keyDraft.trim() !== aiState.apiKey);
 
   onMount(() => {
     hapticsSupported = isHapticsSupported();
     void loadProfile().then(() => {
       nameDraft = profileState.name;
+    });
+    void loadAiKey().then(() => {
+      keyDraft = aiState.apiKey;
     });
     void loadGoals().then(() => {
       physiqueDraft = currentGoalText('physique');
@@ -112,6 +122,43 @@
       nameSaving = false;
     }
   }
+
+  async function handleKeySave(): Promise<void> {
+    if (keySaving) return;
+    const trimmed = keyDraft.trim();
+    if (!trimmed) {
+      keyError = 'Paste your Gemini API key first.';
+      return;
+    }
+    keySaving = true;
+    keyError = null;
+    try {
+      await saveAiKey(trimmed);
+      keyDraft = aiState.apiKey;
+      playClick();
+      pulse();
+    } catch (cause) {
+      keyError = cause instanceof Error ? cause.message : String(cause);
+    } finally {
+      keySaving = false;
+    }
+  }
+
+  async function handleKeyClear(): Promise<void> {
+    if (keySaving) return;
+    keySaving = true;
+    keyError = null;
+    try {
+      await clearAiKey();
+      keyDraft = '';
+      playClick();
+      pulse();
+    } catch (cause) {
+      keyError = cause instanceof Error ? cause.message : String(cause);
+    } finally {
+      keySaving = false;
+    }
+  }
 </script>
 
 <section class="space-y-4 pt-[calc(0.75rem_+_env(safe-area-inset-top))]">
@@ -120,7 +167,7 @@
       type="button"
       class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-transform active:scale-90"
       aria-label="Back"
-      onclick={() => goTo('today')}
+      onclick={() => goBack()}
     >
       <Icon name="chevronLeft" size={20} />
     </button>
@@ -130,7 +177,7 @@
       </p>
       <h1 class="mt-1 text-2xl font-semibold tracking-tight text-slate-50">Settings</h1>
       <p class="mt-2 text-sm leading-6 text-slate-400">
-        Configure your goals, feedback, and reminders. All data stays on your device.
+        Configure your coach, goals, and feedback. All data stays on your device.
       </p>
     </div>
   </header>
@@ -169,6 +216,71 @@
     {#if nameError}
       <p class="mt-3 rounded-lg bg-red-500/10 px-3 py-2 text-xs leading-5 text-red-300" role="alert">
         {nameError}
+      </p>
+    {/if}
+  </div>
+
+  <div class="rounded-2xl border border-white/5 bg-surface-1 p-5">
+    <div class="flex items-center gap-2">
+      <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/10 text-cyan-300">
+        <Icon name="shield" size={16} />
+      </span>
+      <h2 class="text-sm font-semibold text-slate-200">AI coach key</h2>
+    </div>
+    <p class="mt-2 text-sm leading-6 text-slate-400">
+      Paste your own Gemini API key for the Chats screen. It is saved only on this device, never
+      shown after saving, and never logged.
+    </p>
+
+    <div class="mt-3 flex gap-2">
+      <div class="relative flex-1">
+        <input
+          type={keyVisible ? 'text' : 'password'}
+          class="min-h-12 w-full rounded-xl border border-white/10 bg-surface-2 py-3 pl-3 pr-12 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-accent/60"
+          placeholder="Paste Gemini API key"
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
+          aria-label="Gemini API key"
+          bind:value={keyDraft}
+        />
+        <button
+          type="button"
+          class="absolute right-0 top-0 flex h-12 w-12 items-center justify-center rounded-r-xl text-slate-400 transition-transform active:scale-90"
+          aria-label={keyVisible ? 'Hide API key' : 'Show API key'}
+          onclick={() => (keyVisible = !keyVisible)}
+        >
+          <Icon name={keyVisible ? 'eyeOff' : 'eye'} size={18} />
+        </button>
+      </div>
+      <button
+        type="button"
+        class="min-h-12 rounded-xl bg-accent px-4 text-sm font-semibold text-slate-950 transition-transform active:scale-[0.98] disabled:opacity-40"
+        disabled={keySaving || !keyChanged}
+        onclick={() => void handleKeySave()}
+      >
+        {keySaving ? 'Saving…' : 'Save'}
+      </button>
+    </div>
+
+    <div class="mt-2 flex items-center justify-between gap-2">
+      <p class="text-[11px] text-slate-500">
+        {aiState.apiKey ? 'Key saved on this device' : 'No key saved yet'}
+      </p>
+      {#if aiState.apiKey}
+        <button
+          type="button"
+          class="flex min-h-11 items-center rounded-lg px-2 text-[11px] font-medium text-slate-400 transition-transform active:scale-95"
+          onclick={() => void handleKeyClear()}
+        >
+          Remove key
+        </button>
+      {/if}
+    </div>
+
+    {#if keyError}
+      <p class="mt-2 rounded-lg bg-red-500/10 px-3 py-2 text-xs leading-5 text-red-300" role="alert">
+        {keyError}
       </p>
     {/if}
   </div>
@@ -368,7 +480,6 @@
   <div class="rounded-2xl border border-white/5 bg-surface-1 p-5">
     <h2 class="text-sm font-semibold text-slate-200">Coming soon</h2>
     <ul class="mt-2 space-y-1.5 text-sm text-slate-400">
-      <li>Gemini API key (for AI chat)</li>
       <li>Google Drive backup (via Apps Script)</li>
       <li>Export / Import JSON</li>
     </ul>

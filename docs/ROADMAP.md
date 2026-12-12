@@ -125,7 +125,24 @@ The app must be genuinely useful after Phase A, and protected after Phase B.
 
 *M5.75 note (2026-12-11): schema is **v4** because the stretch tree changed shape; the migration rewrites settings and every stored day in place. The user-requested "Phase B" naming in chat refers to this clean-stretch upgrade, not the roadmap's Phase B safety-net milestones.*
 
-### M6 — 15-second Night Check-in
+### M6 — AI Coach Chats (2026-12-11, user-requested redefinition)
+The roadmap's original M6 (15-second Night Check-in) was moved to **M6.5** by the user, who defined M6 as the first working AI coach. This delivers the core of the original M8–M10 scope early.
+- [x] `lib/ai/` layer: single model constant (`gemini-3.5-flash-lite`), REST client with `x-goog-api-key`, no temperature/topK/topP, last turn always `user`, mapped error kinds (missing/invalid key, rate limit, unavailable, network, empty).
+- [x] Persistent thread list and chat view: create (Habits / Body / Weekly Brief), rename, delete (cascades messages), auto-title from the first message or chip.
+- [x] Strict per-type context isolation: Habits (habits + habit values only), Body (check-ins, sets, plan completion, weight trend, priority habit **names** only), Weekly Brief (both).
+- [x] Human-readable digest of recent `dailyLogs` (workout/stretch sets, reps or duration, weights or bodyweight, daily `completionPct`, priority habits, check-ins, weight trend). Sent only on data-related messages or audit chips; casual messages stay lightweight.
+- [x] `goalHistory` injected only on goal-related wording or in a Weekly Brief.
+- [x] Quick chips above the composer ("Audit my week", "Workout progress", "Sleep & energy patterns"), type-aware, sending immediately with audit context.
+- [x] Rolling summary: once a thread passes 10 messages, older turns fold into a capped local summary; requests send summary + last 8 messages + digest only.
+- [x] Markdown rendering for coach replies (hand-written, HTML-escaped, no dependency).
+- [x] Gemini API key field in Settings (local only, masked, removable); clean prompt card in Chats when missing, with a gear shortcut.
+- [x] Offline handling: message saved as `queued`, automatic retry on `online`, one-tap Retry otherwise.
+- [x] `svelte-check` 0 errors, `npm run build` passes, no console errors; verified in desktop Chrome (Android steps in `CHANGELOG.md`).
+- [ ] Deferred to M9–M13: branching, filter pills, Weekly Brief auto-creation each Monday, full FIFO outbox with backoff, voice notes, `Ask AI` buttons on Today/Body.
+
+**Done when:** the user asks "how consistent was I this week?" and gets an answer grounded in real dates and numbers. *(Met in desktop Chrome; final acceptance on the phone.)*
+
+### M6.5 — 15-second Night Check-in (deferred from the original M6)
 - [ ] Swipeable card deck of pending habits (swipe to complete / skip, thumb-friendly).
 - [ ] Final card: quick sliders for Energy / Focus / Stress, saved to today's body log.
 - [ ] Reachable from Today; completes in ~15 seconds with one thumb.
@@ -137,7 +154,7 @@ The app must be genuinely useful after Phase A, and protected after Phase B.
 ## Phase B — Safety net
 
 ### M7 — Settings, export/import, Drive backup
-- [ ] Settings drawer: Gemini API key field (stored locally only), **Physique Goal** + **General Goal** freeform fields writing dated `goalHistory` entries, Apps Script URL.
+- [ ] Settings drawer: ~~Gemini API key field (stored locally only)~~ *(shipped in M6)*, **Physique Goal** + **General Goal** freeform fields writing dated `goalHistory` entries, Apps Script URL.
 - [ ] Manual `.json` export and import (validated, with overwrite confirmation).
 - [ ] Single master file `habit_body_os_backup.json` (excludes temporary audio blobs; excludes the API key by default).
 - [ ] Debounced Drive sync (15 s idle, or on `visibilitychange`/`pagehide`/`online`) through the Apps Script Web App.
@@ -161,6 +178,8 @@ The app must be genuinely useful after Phase A, and protected after Phase B.
 
 **Done when:** the user asks "how consistent was I this week?" and gets an answer grounded in real dates and numbers.
 
+*M8 note: the Gemini client, Chats screen, thread list/chat view, Habits context isolation, response style, and error states shipped early in **M6**. What remains for M8 is the floating **Ask AI** button on Today.*
+
 ### M9 — Body chat & chat types
 - [ ] Amber `Body` chat from the Body screen's **Ask AI** button and from `+ New Chat`.
 - [ ] Body context builder: `dailyLogs.body` (metrics + routine completion) only; `goalHistory` is injected **only** when the user explicitly asks about goals (verified: no habit data leaks).
@@ -168,6 +187,8 @@ The app must be genuinely useful after Phase A, and protected after Phase B.
 - [ ] `+ New Chat` color-coded selector.
 
 **Done when:** Habits and Body chats provably receive isolated data (add a simple debug view or test that prints the exact payload sent).
+
+*M9 note: the amber Body chat, the Body context builder (with goal-only-on-request rule), and the color-coded `+ New Chat` selector shipped in **M6**. Remaining for M9: the Body screen's **Ask AI** button, the All | Habits | Body | Weekly Brief filter pills, and thread color dots beyond the selector (the list already shows type dots).*
 
 ### M10 — Rolling summary & Weekly Brief
 - [ ] Per-thread `rollingSummary`: updated when a thread grows; each request sends summary + last 6–8 messages + type-filtered logs.
@@ -177,6 +198,8 @@ The app must be genuinely useful after Phase A, and protected after Phase B.
 - [ ] User can reply in the brief thread (e.g., "Why did Thursday drop?").
 
 **Done when:** a 100+ message thread still sends a small, constant-size request, and Monday's brief appears exactly once.
+
+*M10 note: the per-thread `rollingSummary` (local, extractive, 1400-char cap) and the Indigo/Cyan Weekly Brief thread type shipped in **M6**. Remaining for M10: automatic Monday creation (idempotent) and the manual `+ Weekly Brief` shortcut (the user can already create one from `+ New Chat`).*
 
 ### M11 — Conversation branching
 - [ ] `Fork from here` on any message (long-press or branch icon) creates a child thread (`parentId`, `forkedFromMessageId`).

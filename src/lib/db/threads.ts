@@ -18,3 +18,21 @@ export async function saveThread(thread: Thread): Promise<void> {
   const db = await getDB();
   await db.put('threads', toPlain(thread));
 }
+
+/**
+ * Deletes a thread and every message inside it in one transaction.
+ * Habits, daily logs, and goals are never touched.
+ */
+export async function deleteThread(threadId: string): Promise<void> {
+  const db = await getDB();
+  const tx = db.transaction(['threads', 'messages'], 'readwrite');
+  await tx.objectStore('threads').delete(threadId);
+
+  let cursor = await tx.objectStore('messages').index('by-thread').openCursor(threadId);
+  while (cursor) {
+    await cursor.delete();
+    cursor = await cursor.continue();
+  }
+
+  await tx.done;
+}

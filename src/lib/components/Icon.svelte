@@ -35,7 +35,8 @@
     | 'pause'
     | 'eye'
     | 'eyeOff'
-    | 'timer';
+    | 'timer'
+    | 'send';
 
   let {
     name,
@@ -145,6 +146,9 @@
   {:else if name === 'timer'}
     <circle cx="12" cy="13" r="8" />
     <path d="M12 13V9M9 2h6" />
+  {:else if name === 'send'}
+    <path d="M4 12l16-8-5.5 16-3.2-6.3L4 12Z" />
+    <path d="M11.3 13.7L20 4" />
   {:else}
     <path d="M20 12a8 8 0 1 1-2.34-5.66" />
     <path d="M20 4v5h-5" />

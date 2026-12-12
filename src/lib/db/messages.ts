@@ -40,3 +40,17 @@ export async function listQueuedMessages(): Promise<Message[]> {
   const messages = await db.getAllFromIndex('messages', 'by-status', 'queued');
   return messages.sort((a, b) => a.timestamp - b.timestamp);
 }
+
+/** Newest message of a thread, used for the list preview. */
+export async function getLastMessage(threadId: string): Promise<Message | undefined> {
+  const db = await getDB();
+  const range = IDBKeyRange.bound(
+    [threadId, Number.NEGATIVE_INFINITY],
+    [threadId, Number.POSITIVE_INFINITY]
+  );
+  const cursor = await db
+    .transaction('messages')
+    .store.index('by-thread-time')
+    .openCursor(range, 'prev');
+  return cursor?.value;
+}

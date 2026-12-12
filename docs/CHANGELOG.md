@@ -353,3 +353,75 @@ Verified: toggling a habit in Chrome writes successfully with a clean console, s
 6. Open the Week drawer: only Workout and Stretches · Post-workout appear per weekday; edit Wake-up/Bedtime in Daily routines and confirm only future days change.
 7. Open the catalog: hide a built-in exercise, confirm it disappears from the picker, unhide it, create a custom exercise, then delete it.
 8. Check the bottom nav is `Today · Body · Stats · Chats`; open Stats and switch Habits/Body; tap a heatmap day to view its note.
+
+---
+
+## M6 — AI Coach Chats (2026-12-11)
+
+**Scope:** persistent coach threads and messages, Gemini integration with the user's own key,
+strict per-type context isolation, relevance-gated log digests, quick audit chips, local rolling
+summary, Markdown replies, and the Settings API-key card. The roadmap's original M6 (Night
+Check-in) is now **M6.5**.
+
+### New files
+
+| File | Purpose |
+|---|---|
+| `src/lib/ai/config.ts` | Single model/thinking/window/summary config; settings key name. |
+| `src/lib/ai/client.ts` | Gemini REST client, error kinds, status classification from the response body. |
+| `src/lib/ai/context.ts` | Human-readable digest builder with per-type isolation and relevance gating. |
+| `src/lib/ai/summary.ts` | Local extractive rolling summary (no extra API call). |
+| `src/lib/ai/prompts.ts` | Per-type system prompt with scope, response style, summary and digest. |
+| `src/lib/ai/markdown.ts` | HTML-escaped Markdown renderer (headings, lists, code, quotes, rules). |
+| `src/lib/ai/chips.ts` | Type-aware quick audit chips. |
+| `src/lib/state/ai.svelte.ts` | `aiState`, `loadAiKey`, `saveAiKey`, `clearAiKey`, `hasApiKey`. |
+| `src/lib/state/chats.svelte.ts` | Threads/messages state: load, open/close, create, rename, delete, send, retry, queued resume, auto-title, rolling summary. |
+| `src/lib/components/ChatMessage.svelte` | User/model bubble, status badge, Retry action, Markdown body. |
+| `src/lib/components/ChatComposer.svelte` | Fixed composer above the nav: chips, auto-growing textarea, send, missing-key prompt. |
+
+### Modified files
+
+| File | Change |
+|---|---|
+| `src/lib/db/threads.ts` | `deleteThread` now removes the thread and all its messages in one transaction. |
+| `src/lib/db/messages.ts` | `getLastMessage` (newest by `by-thread-time`) for list previews. |
+| `src/screens/Chats.svelte` | Full screen rewrite: list, thread view, new-chat sheet, rename/delete dialogs, key prompt, error banner, auto-scroll, `online` resume. |
+| `src/screens/Settings.svelte` | New **AI coach key** card (masked input, show/hide, save, remove, status); key removed from "Coming soon"; back button uses `goBack()`. |
+| `src/lib/state/app.svelte.ts` | Tracks the previous screen; `goBack()` returns to it. |
+| `src/lib/components/Icon.svelte` | `send` icon. |
+| `src/app.css` | `.chat-md` typography for coach replies. |
+| `docs/ROADMAP.md`, `docs/DECISIONS.md` | M6 redefinition, ticked criteria, deferred items, decision log. |
+
+### Data / schema
+
+- IndexedDB stays **v4**. No migration, no new stores or indexes.
+- New `settings` key: `geminiApiKey` (string, empty when unset; local only).
+- Existing `Thread.rollingSummary` is now written once a thread passes 10 sent messages; `Message.status` now uses `queued` / `retrying` / `failed` in the UI (outbox behavior beyond retry is M12).
+
+### Behavior notes
+
+- Requests send `rollingSummary` + the last 8 turns + a digest only; older turns never enter the request.
+- Consecutive same-role turns are merged and the request is trimmed to end on a `user` turn, as the model requires.
+- Body chats receive priority habit **names** (not values) so the completion score is explainable; habit values never leak into Body.
+- `goalHistory` appears only on goal wording or in a Weekly Brief.
+- Offline messages are saved as `queued`, never deleted; reconnecting or tapping Retry sends them in the active thread.
+- Deleting a chat removes its messages only; habits, logs, and goals are untouched.
+
+### Known limitations
+
+- Offline is a single-message retry, not a FIFO queue: multiple queued messages in different threads are not drained automatically (M12).
+- The rolling summary is extractive (quotes the earlier turns) rather than an AI-written recap; it is capped at 1400 chars, so very long threads lose the oldest detail.
+- No branching, thread filters, Monday auto-brief, `Ask AI` shortcuts on Today/Body, or voice notes yet (M8-M13).
+- A 400 that is not key-related is reported as a generic "could not answer" message; the detailed API reason is intentionally not shown in the UI.
+- Chip labels are UI constants (like button text), not user data; prompts and habits remain fully dynamic.
+
+### Manual verification on Android (Chrome, installed PWA)
+
+1. **Settings → AI coach key**: paste a real Gemini key, tap **Save**, confirm "Key saved on this device" and that the field is masked. Reload the PWA and confirm the key persists.
+2. Open **Chats**: the connect card is gone. Tap **New → Habits**, then tap the **Audit my week** chip. Confirm the user bubble appears immediately and the coach reply renders with bullets/bold.
+3. Repeat with **Body** and **Weekly Brief**. Ask "How consistent was I this week?" in Habits: the answer must cite real dates and habit names and must not mention sleep, weight, or workouts.
+4. Rename a chat from the list pencil, reload, and confirm the title persists. Delete a chat and confirm its messages disappear while Today/Body data is unchanged.
+5. Turn on airplane mode, send a message: it shows **Queued** with a Retry button. Re-enable data; the message sends automatically (or tap Retry) and the reply lands in the same thread.
+6. Remove the key in Settings and return to Chats: chips are disabled and the composer shows **Add your Gemini API key in Settings to chat** with a working Settings shortcut.
+7. Use an invalid key: confirm the error says Gemini rejected the key and offers Retry + Settings, then restore the real key.
+8. Open and close the keyboard repeatedly in a thread: the composer stays above the bottom nav, the latest message stays visible, and nothing overlaps.
