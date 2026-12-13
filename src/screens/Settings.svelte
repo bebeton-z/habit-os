@@ -13,6 +13,12 @@
   import { goBack, goTo } from '../lib/state/app.svelte';
   import { aiState, clearAiKey, loadAiKey, saveAiKey } from '../lib/state/ai.svelte';
   import { loadFeedbackPrefs } from '../lib/state/feedback.svelte';
+  import { setTheme, themeState, type ThemeMode } from '../lib/state/theme.svelte';
+  import {
+    reminderPermissionLabel,
+    reminderState,
+    setNightReminderEnabled
+  } from '../lib/state/reminder.svelte';
   import { loadToday } from '../lib/state/today.svelte';
   import { loadBody } from '../lib/state/body.svelte';
   import { loadChats } from '../lib/state/chats.svelte';
@@ -40,6 +46,15 @@
 
   let feedbackError = $state<string | null>(null);
   let hapticsSupported = $state(true);
+
+  let reminderBusy = $state(false);
+  let reminderError = $state<string | null>(null);
+
+  const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
+    { value: 'system', label: 'System' },
+    { value: 'light', label: 'Light' },
+    { value: 'dark', label: 'Dark' }
+  ];
 
   let keyDraft = $state('');
   let keyVisible = $state(false);
@@ -138,6 +153,32 @@
       if (next) pulse();
     } catch (cause) {
       reportFeedbackError(cause);
+    }
+  }
+
+  async function chooseTheme(mode: ThemeMode): Promise<void> {
+    if (themeState.mode === mode) return;
+    playClick();
+    pulse();
+    try {
+      await setTheme(mode);
+    } catch (cause) {
+      feedbackError = messageOf(cause);
+    }
+  }
+
+  async function toggleNightReminder(): Promise<void> {
+    if (reminderBusy) return;
+    reminderBusy = true;
+    reminderError = null;
+    try {
+      await setNightReminderEnabled(!reminderState.enabled);
+      playClick();
+      pulse();
+    } catch (cause) {
+      reminderError = messageOf(cause);
+    } finally {
+      reminderBusy = false;
     }
   }
 
@@ -408,7 +449,7 @@
     </div>
   </header>
 
-  <div class="rounded-2xl border border-white/5 bg-surface-1 p-5">
+  <div class="rounded-2xl border border-line bg-surface-1 p-5">
     <div class="flex items-center gap-2">
       <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-400/10 text-emerald-300">
         <Icon name="today" size={16} />
@@ -446,7 +487,7 @@
     {/if}
   </div>
 
-  <div class="rounded-2xl border border-white/5 bg-surface-1 p-5">
+  <div class="rounded-2xl border border-line bg-surface-1 p-5">
     <div class="flex items-center gap-2">
       <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/10 text-cyan-300">
         <Icon name="shield" size={16} />
@@ -511,7 +552,7 @@
     {/if}
   </div>
 
-  <div class="rounded-2xl border border-white/5 bg-surface-1 p-4">
+  <div class="rounded-2xl border border-line bg-surface-1 p-4">
     <div class="flex items-center gap-2">
       <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-accent/10 text-emerald-300">
         <Icon name="check" size={16} />
@@ -527,7 +568,7 @@
         type="button"
         role="switch"
         aria-checked={feedbackState.sound}
-        class="flex min-h-14 w-full items-center justify-between gap-3 rounded-xl border border-white/5 bg-surface-2 px-3 text-left transition-transform active:scale-[0.99]"
+        class="flex min-h-14 w-full items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 px-3 text-left transition-transform active:scale-[0.99]"
         onclick={() => void toggleSound()}
       >
         <span class="min-w-0">
@@ -553,7 +594,7 @@
         type="button"
         role="switch"
         aria-checked={feedbackState.haptics}
-        class="flex min-h-14 w-full items-center justify-between gap-3 rounded-xl border border-white/5 bg-surface-2 px-3 text-left transition-transform active:scale-[0.99]"
+        class="flex min-h-14 w-full items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 px-3 text-left transition-transform active:scale-[0.99]"
         onclick={() => void toggleHaptics()}
       >
         <span class="min-w-0">
@@ -589,7 +630,93 @@
     {/if}
   </div>
 
-  <div class="rounded-2xl border border-white/5 bg-surface-1 p-5">
+  <div class="rounded-2xl border border-line bg-surface-1 p-4">
+    <div class="flex items-center gap-2">
+      <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-white/5 text-slate-300">
+        <Icon name="today" size={16} />
+      </span>
+      <h2 class="text-sm font-semibold text-slate-200">Appearance</h2>
+    </div>
+    <p class="mt-2 text-sm leading-6 text-slate-400">
+      Follow your phone or pick a theme. Both themes keep the same layout and colors of meaning.
+    </p>
+
+    <div
+      class="mt-3 flex rounded-xl border border-line bg-surface-2 p-1"
+      role="group"
+      aria-label="Appearance"
+    >
+      {#each THEME_OPTIONS as option (option.value)}
+        <button
+          type="button"
+          class="min-h-11 flex-1 rounded-lg text-sm font-medium transition-colors {themeState.mode ===
+          option.value
+            ? 'bg-surface-1 text-slate-100'
+            : 'text-slate-400'}"
+          aria-pressed={themeState.mode === option.value}
+          onclick={() => void chooseTheme(option.value)}
+        >
+          {option.label}
+        </button>
+      {/each}
+    </div>
+  </div>
+
+  <div class="rounded-2xl border border-line bg-surface-1 p-4">
+    <div class="flex items-center gap-2">
+      <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-400/10 text-amber-300">
+        <Icon name="clock" size={16} />
+      </span>
+      <h2 class="text-sm font-semibold text-slate-200">Night reminder</h2>
+    </div>
+    <p class="mt-2 text-sm leading-6 text-slate-400">
+      A local notification at 10:00 PM when today's night check-in is still empty. It fires while
+      the app is open or when you return to it; Android can delay it while the app is closed.
+    </p>
+
+    <button
+      type="button"
+      role="switch"
+      aria-checked={reminderState.enabled}
+      class="mt-3 flex min-h-14 w-full items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 px-3 text-left transition-transform active:scale-[0.99] disabled:opacity-60"
+      disabled={reminderBusy}
+      onclick={() => void toggleNightReminder()}
+    >
+      <span class="min-w-0">
+        <span class="block text-sm font-medium text-slate-100">
+          10:00 PM Night Check-in Reminder
+        </span>
+        <span class="mt-0.5 block text-[11px] text-slate-400">
+          {#if reminderState.permission === 'unsupported'}
+            Not supported on this device
+          {:else if reminderState.enabled}
+            On · {reminderPermissionLabel()}
+          {:else}
+            {reminderPermissionLabel()}
+          {/if}
+        </span>
+      </span>
+      <span
+        class="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors {reminderState.enabled
+          ? 'bg-accent'
+          : 'bg-white/10'}"
+      >
+        <span
+          class="absolute h-5 w-5 rounded-full bg-white transition-transform duration-200 {reminderState.enabled
+            ? 'translate-x-6'
+            : 'translate-x-1'}"
+        ></span>
+      </span>
+    </button>
+
+    {#if reminderError}
+      <p class="mt-2 rounded-lg bg-red-500/10 px-3 py-2 text-xs leading-5 text-red-300" role="alert">
+        {reminderError}
+      </p>
+    {/if}
+  </div>
+
+  <div class="rounded-2xl border border-line bg-surface-1 p-5">
     <div class="flex items-center gap-2">
       <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-400/10 text-sky-300">
         <Icon name="down" size={16} />
@@ -650,7 +777,7 @@
     {/if}
   </div>
 
-  <div class="rounded-2xl border border-white/5 bg-surface-1 p-5">
+  <div class="rounded-2xl border border-line bg-surface-1 p-5">
     <div class="flex items-center gap-2">
       <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/10 text-cyan-300">
         <Icon name="archive" size={16} />
@@ -736,7 +863,7 @@
     {/if}
   </div>
 
-  <div class="rounded-2xl border border-white/5 bg-surface-1 p-5">
+  <div class="rounded-2xl border border-line bg-surface-1 p-5">
     <div class="flex items-center gap-2">
       <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-400/10 text-amber-300">
         <Icon name="weight" size={16} />
@@ -789,7 +916,7 @@
     {/if}
   </div>
 
-  <div class="rounded-2xl border border-white/5 bg-surface-1 p-5">
+  <div class="rounded-2xl border border-line bg-surface-1 p-5">
     <div class="flex items-center gap-2">
       <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-400/10 text-sky-300">
         <Icon name="note" size={16} />
@@ -842,7 +969,7 @@
     {/if}
   </div>
 
-  <div class="rounded-2xl border border-white/5 bg-surface-1 p-5">
+  <div class="rounded-2xl border border-line bg-surface-1 p-5">
     <h2 class="text-sm font-semibold text-slate-200">Units</h2>
     <p class="mt-1.5 text-sm leading-6 text-slate-400">
       Weight is stored in kilograms. Weeks start on Monday, which also drives the automatic

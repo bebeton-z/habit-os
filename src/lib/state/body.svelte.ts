@@ -25,7 +25,7 @@ import type { Exercise, ExerciseCategory } from '../data/exercises';
 import { todayKey, weekdayOfKey } from '../date';
 import { playClick } from '../feedback/audio';
 import { pulse } from '../feedback/haptics';
-import { computeCompletion } from '../completion';
+import { computeCompletion, rescoreCompletion } from '../completion';
 import {
   cloneBlocks,
   cloneTemplateForDay,
@@ -41,6 +41,7 @@ import {
 } from '../routine';
 import { setExerciseHidden } from './catalog.svelte';
 import { priorityState } from './priorities.svelte';
+import { clampDateKey, selectedDate, setSelectedDate } from './selectedDate.svelte';
 import { blockSetCounts, stepBlockSets, stepItemSets } from '../set-progress';
 
 export type FixedStretchKey = 'wakeUp' | 'bedtime';
@@ -157,10 +158,13 @@ function reconcileSetProgress(log: DailyLog): void {
   );
 }
 
-/** Loads today's log (cloning the weekday plan once), plan, and custom exercises. */
-export async function loadBody(): Promise<void> {
-  const dateKey = todayKey();
-  bodyState.loading = bodyState.log === null;
+/**
+ * Loads one day's log (cloning the weekday plan once when the day is empty),
+ * the plan, and custom exercises. Defaults to the date shared with Today.
+ */
+export async function loadBody(dateKey: string = selectedDate.dateKey): Promise<void> {
+  const target = setSelectedDate(clampDateKey(dateKey));
+  bodyState.loading = bodyState.log === null || bodyState.log.date !== target;
   bodyState.error = null;
 
   try {
@@ -171,17 +175,17 @@ export async function loadBody(): Promise<void> {
       getDailyFixedStretches()
     ]);
     const activeHabits = habits.filter((habit) => habit.active);
-    await ensureDailyRoutine(dateKey, plan, activeHabits, fixedStretches);
+    await ensureDailyRoutine(target, plan, activeHabits, fixedStretches);
 
     const logs = (await listDailyLogs()).sort((a, b) => a.date.localeCompare(b.date));
 
-    bodyState.dateKey = dateKey;
+    bodyState.dateKey = target;
     bodyState.habits = habits;
     bodyState.plan = plan;
     bodyState.fixedStretches = fixedStretches;
     bodyState.customExercises = customExercises;
     bodyState.logs = logs;
-    bodyState.log = bodyState.logs.find((log) => log.date === dateKey) ?? null;
+    bodyState.log = logs.find((log) => log.date === target) ?? null;
   } catch (cause) {
     bodyState.error = errorMessage(cause);
   } finally {
@@ -192,12 +196,23 @@ export async function loadBody(): Promise<void> {
 function persistLog(): void {
   const log = bodyState.log;
   if (!log) return;
-  log.completion = computeCompletion(bodyState.habits, log, {
-    workout2x: priorityState.workout2x,
-    stretches2x: priorityState.stretches2x
-  });
+  log.completion =
+    log.date === todayKey()
+      ? computeCompletion(bodyState.habits, log, {
+          workout2x: priorityState.workout2x,
+          stretches2x: priorityState.stretches2x
+        })
+      : rescoreCompletion(bodyState.habits, log, {
+          workout2x: priorityState.workout2x,
+          stretches2x: priorityState.stretches2x
+        });
   reconcileSetProgress(log);
   syncDailyEntries(log, bodyState.habits);
+
+  const index = bodyState.logs.findIndex((entry) => entry.date === log.date);
+  if (index >= 0) bodyState.logs[index] = log;
+  else bodyState.logs = [...bodyState.logs, log].sort((a, b) => a.date.localeCompare(b.date));
+
   void saveDailyLog($state.snapshot(log)).catch((cause: unknown) => {
     bodyState.error = errorMessage(cause);
   });

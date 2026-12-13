@@ -40,7 +40,7 @@
   </main>
 
   <nav
-    class="fixed inset-x-0 bottom-0 z-20 border-t border-white/5 bg-surface-1/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
+    class="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface-1/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
     aria-label="Primary"
   >
     <div class="mx-auto flex w-full max-w-md items-stretch px-2">

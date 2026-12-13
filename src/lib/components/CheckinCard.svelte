@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { DailyLog, DailyLogBody, WakeState } from '../db/types';
-  import { slotForHour } from '../habit-slots';
+  import { checkinWindowAt } from '../checkin-window';
   import Icon from './Icon.svelte';
   import SleepField from './SleepField.svelte';
   import SliderField from './SliderField.svelte';
@@ -19,7 +19,8 @@
     onFields: (patch: Partial<DailyLogBody>) => void;
   } = $props();
 
-  const slot = $derived(slotForHour(now.getHours()));
+  const checkinWindow = $derived(checkinWindowAt(now));
+  const slot = $derived(checkinWindow.slot);
   const body = $derived(log.body);
 
   const answered = $derived(
@@ -27,7 +28,9 @@
       ? body.sleepHours !== undefined && body.wakeState !== undefined
       : slot === 'afternoon'
         ? body.energy !== undefined && body.focus !== undefined
-        : body.stress !== undefined && body.weight !== undefined
+        : slot === 'night'
+          ? body.stress !== undefined && body.weight !== undefined
+          : true
   );
 
   let manualOpen = $state(false);
@@ -68,25 +71,26 @@
           body.wakeState ? wakeLabels[body.wakeState] : null
         ]
           .filter(Boolean)
-          .join(' · ')
+          .join(' Â· ')
       : slot === 'afternoon'
         ? [
             body.energy !== undefined ? `Energy ${body.energy}` : null,
             body.focus !== undefined ? `Focus ${body.focus}` : null
           ]
             .filter(Boolean)
-            .join(' · ')
+            .join(' Â· ')
         : [
             body.stress !== undefined ? `Stress ${body.stress}` : null,
             body.weight !== undefined ? `Weight ${body.weight} kg` : null
           ]
             .filter(Boolean)
-            .join(' · ')
+            .join(' Â· ')
   );
 </script>
 
+{#if slot}
 <section
-  class="rounded-2xl border border-amber-400/20 bg-amber-400/5 p-3"
+  class="rounded-2xl border border-amber-400/20 bg-amber-400/5 p-3.5"
   aria-label={title}
 >
   <div class="flex items-center gap-2">
@@ -161,3 +165,4 @@
     </div>
   {/if}
 </section>
+{/if}

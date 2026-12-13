@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { fade, fly } from 'svelte/transition';
-  import { slotForHour } from '../habit-slots';
+  import { checkinWindowAt, type CheckinSlot } from '../checkin-window';
   import {
     getHabitValue,
     isHabitComplete,
@@ -18,7 +18,7 @@
   import WakeField from './WakeField.svelte';
   import WeightField from './WeightField.svelte';
 
-  let slot = $state(slotForHour(new Date().getHours()));
+  let slot = $state<CheckinSlot | null>(checkinWindowAt().slot);
 
   let open = $state(false);
   let dismissed = $state(false);
@@ -31,11 +31,13 @@
   );
 
   const answered = $derived(
-    slot === 'morning'
-      ? body?.sleepHours !== undefined && body?.wakeState !== undefined
-      : slot === 'afternoon'
-        ? body?.energy !== undefined && body?.focus !== undefined
-        : body?.stress !== undefined && body?.weight !== undefined
+    slot === null
+      ? true
+      : slot === 'morning'
+        ? body?.sleepHours !== undefined && body?.wakeState !== undefined
+        : slot === 'afternoon'
+          ? body?.energy !== undefined && body?.focus !== undefined
+          : body?.stress !== undefined && body?.weight !== undefined
   );
 
   /** Night-only: active habits still unfinished for today. */
@@ -70,14 +72,16 @@
   onMount(() => {
     // The slot is evaluated on launch and again whenever the PWA becomes
     // visible, so leaving the app through a time-of-day boundary prompts the
-    // new slot without a manual reload.
+    // new slot without a manual reload. Late night (00:00–04:59) and the quiet
+    // evening window (18:00–21:59) resolve to `null`, which hides every prompt.
     const onVisibility = (): void => {
       if (document.visibilityState !== 'visible') return;
-      const next = slotForHour(new Date().getHours());
+      const next = checkinWindowAt().slot;
       if (next === slot) return;
       slot = next;
       dismissed = false;
       asked = false;
+      if (next === null && open) open = false;
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
@@ -86,6 +90,7 @@
   $effect(() => {
     const current = todayState.log;
     if (!current || dismissed || asked) return;
+    if (slot === null) return;
     if (todayState.viewDate !== todayState.dateKey) return;
     asked = true;
     if (!answered) open = true;

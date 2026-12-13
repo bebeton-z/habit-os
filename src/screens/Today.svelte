@@ -5,6 +5,7 @@
   import HabitManager from '../lib/components/HabitManager.svelte';
   import CardSettingsSheet from '../lib/components/CardSettingsSheet.svelte';
   import TodayRoutineCard from '../lib/components/TodayRoutineCard.svelte';
+  import StreakBadge from '../lib/components/StreakBadge.svelte';
   import Icon from '../lib/components/Icon.svelte';
   import ProgressRing from '../lib/components/ProgressRing.svelte';
   import { sortHabits } from '../lib/db/habits';
@@ -124,7 +125,7 @@
 
 <section class="space-y-4 pb-10 pt-[calc(0.75rem_+_env(safe-area-inset-top))]">
   <header
-    class="flex items-center justify-between gap-4 rounded-2xl border border-white/5 bg-surface-1 p-4"
+    class="flex items-center justify-between gap-4 rounded-2xl border border-line bg-surface-1 p-4"
   >
     <div class="min-w-0">
       <div class="flex items-center gap-2">
@@ -187,14 +188,7 @@
 
     <div class="flex items-center gap-3">
       <ProgressRing percent={percent} size={72} stroke={6} />
-      <span
-        class="inline-flex items-center gap-1.5 px-2.5 py-1 w-fit whitespace-nowrap shrink-0 rounded-full border border-emerald-400/30 bg-emerald-400/10 text-xs font-semibold text-emerald-300"
-        role="img"
-        aria-label={`${todayState.streak} day streak`}
-      >
-        <Icon name="flame" size={12} />
-        {todayState.streak}
-      </span>
+      <StreakBadge streak={todayState.streak} label={`${todayState.streak} day streak`} />
     </div>
   </header>
 
@@ -241,7 +235,7 @@
     </div>
 
     {#if activeHabits.length === 0}
-      <div class="rounded-2xl border border-dashed border-white/10 bg-surface-1 p-6 text-center">
+      <div class="rounded-2xl border border-dashed border-line-strong bg-surface-1 p-6 text-center">
         <p class="text-sm font-medium text-slate-200">No habits yet</p>
         <p class="mx-auto mt-1 max-w-[16rem] text-xs leading-5 text-slate-400">
           Create your first habit to start tracking. Everything stays on this device.
@@ -260,13 +254,13 @@
       </div>
     {/if}
 
-    <div class="space-y-5 mt-2">
+    <div class="mt-3 space-y-6">
       {#each groups as group (group.slot)}
         <section aria-labelledby={`slot-${group.slot}`}>
           <div class="mb-2 flex items-center justify-between px-1">
             <h2
               id={`slot-${group.slot}`}
-              class="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400"
+              class="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400"
             >
               {group.label}
               {#if group.slot === currentSlot}

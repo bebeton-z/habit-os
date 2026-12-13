@@ -42,6 +42,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,webmanifest}'],
+        importScripts: ['notification-click.js'],
         navigateFallback: `${BASE}index.html`
       },
       devOptions: {

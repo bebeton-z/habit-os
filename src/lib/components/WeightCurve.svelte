@@ -166,7 +166,7 @@
               cy={y(p.value)}
               r="4"
               fill="#fbbf24"
-              stroke="#09090b"
+              stroke="var(--color-surface-1)"
               stroke-width="2"
             />
           {/each}

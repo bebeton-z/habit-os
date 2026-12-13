@@ -8,12 +8,15 @@ import { loadDriveSyncSettings } from './lib/state/drive.svelte';
 import { loadFeedbackPrefs } from './lib/state/feedback.svelte';
 import { loadProfile } from './lib/state/profile.svelte';
 import { loadPriorities } from './lib/state/priorities.svelte';
+import { loadTheme } from './lib/state/theme.svelte';
+import { loadNightReminder } from './lib/state/reminder.svelte';
 
 const target = document.getElementById('app');
 if (!target) {
   throw new Error('App root element #app was not found.');
 }
 
+void loadTheme();
 const app = mount(App, { target });
 
 // Feedback priming is gesture-driven and non-blocking: the shell renders first,
@@ -24,6 +27,7 @@ void loadFeedbackPrefs();
 void loadProfile();
 void loadPriorities();
 void loadDriveSyncSettings().then(() => resumeDriveSync());
+void loadNightReminder();
 
 // The Drive worker only listens for local writes and lifecycle events; it never
 // blocks boot or a user action.

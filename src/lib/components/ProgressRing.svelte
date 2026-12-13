@@ -29,7 +29,7 @@
       cy="50"
       r={radius}
       fill="none"
-      stroke="rgba(255,255,255,0.08)"
+      stroke="var(--color-line-strong)"
       stroke-width={stroke}
     />
     <circle
@@ -37,7 +37,7 @@
       cy="50"
       r={radius}
       fill="none"
-      stroke="#10b981"
+      stroke="var(--color-accent)"
       stroke-width={stroke}
       stroke-linecap="round"
       stroke-dasharray={circumference}

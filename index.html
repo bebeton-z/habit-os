@@ -9,6 +9,22 @@
       content="Personal habit and body metrics tracker with an AI assistant. Local-first, works offline."
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>
+      // Paint the saved appearance before the module graph loads (no flash).
+      try {
+        var savedTheme = localStorage.getItem('habit-os-theme');
+        var useLight =
+          savedTheme === 'light' ||
+          (savedTheme === 'system' &&
+            window.matchMedia('(prefers-color-scheme: light)').matches);
+        if (useLight) {
+          document.documentElement.dataset.theme = 'light';
+          document.documentElement.style.colorScheme = 'light';
+        }
+      } catch (error) {
+        /* Storage can be unavailable; the app still loads in dark mode. */
+      }
+    </script>
     <title>Habit &amp; Body OS</title>
   </head>
   <body>

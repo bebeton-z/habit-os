@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Icon from '../lib/components/Icon.svelte';
+  import StreakBadge from '../lib/components/StreakBadge.svelte';
   import ConsistencyHeatmap from '../lib/components/ConsistencyHeatmap.svelte';
   import WeightCurve from '../lib/components/WeightCurve.svelte';
   import {
@@ -197,14 +198,14 @@
   <header class="flex items-start justify-between gap-3">
     <div class="min-w-0">
       <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-cyan-400">Stats</p>
-      <h1 class="mt-1 truncate text-2xl font-semibold tracking-tight text-slate-50">
+      <h1 class="mt-1 truncate text-[22px] font-semibold leading-tight tracking-[-0.01em] text-slate-50">
         Progress
       </h1>
       <p class="mt-1 text-xs text-slate-500">{formatHeaderDateKey(today)}</p>
     </div>
     <button
       type="button"
-      class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-surface-2 text-slate-300 transition-transform active:scale-90"
+      class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-surface-2 text-slate-300 transition-transform active:scale-90"
       aria-label="Settings"
       onclick={() => goTo('settings')}
     >
@@ -212,7 +213,7 @@
     </button>
   </header>
 
-  <div class="flex rounded-xl border border-white/10 bg-surface-2 p-1" role="tablist" aria-label="Stats filter">
+  <div class="flex rounded-xl border border-line-strong bg-surface-2 p-1" role="tablist" aria-label="Stats filter">
     {#each [{ value: 'habits', label: 'Habits' }, { value: 'body', label: 'Body' }] as option (option.value)}
       <button
         type="button"
@@ -230,27 +231,26 @@
 
   {#if bodyState.loading}
     <div class="space-y-3" aria-hidden="true">
-      <div class="h-24 animate-pulse rounded-2xl border border-white/5 bg-surface-1"></div>
-      <div class="h-48 animate-pulse rounded-2xl border border-white/5 bg-surface-1"></div>
+      <div class="h-24 animate-pulse rounded-2xl border border-line bg-surface-1"></div>
+      <div class="h-48 animate-pulse rounded-2xl border border-line bg-surface-1"></div>
     </div>
   {:else if tab === 'habits'}
     <div class="grid grid-cols-3 gap-2">
-      <div class="rounded-2xl border border-white/5 bg-surface-1 p-3">
-        <p class="text-[10px] uppercase tracking-wide text-slate-500">Streak</p>
-        <p class="mt-1 flex items-center gap-1 text-xl font-semibold tabular-nums text-emerald-300">
-          <Icon name="flame" size={14} />
-          {streak}
-        </p>
+      <div class="rounded-2xl border border-line bg-surface-1 p-3.5">
+        <p class="text-[10px] uppercase tracking-[0.14em] text-slate-500">Streak</p>
+        <div class="mt-2">
+          <StreakBadge streak={streak} size="sm" />
+        </div>
       </div>
-      <div class="rounded-2xl border border-white/5 bg-surface-1 p-3">
-        <p class="text-[10px] uppercase tracking-wide text-slate-500">7-day avg</p>
-        <p class="mt-1 text-xl font-semibold tabular-nums text-slate-100">
+      <div class="rounded-2xl border border-line bg-surface-1 p-3.5">
+        <p class="text-[10px] uppercase tracking-[0.14em] text-slate-500">7-day avg</p>
+        <p class="mt-2 text-xl font-semibold leading-none tabular-nums text-slate-100">
           {avgWeekPct === null ? '—' : `${avgWeekPct}%`}
         </p>
       </div>
-      <div class="rounded-2xl border border-white/5 bg-surface-1 p-3">
-        <p class="text-[10px] uppercase tracking-wide text-slate-500">Habits</p>
-        <p class="mt-1 text-xl font-semibold tabular-nums text-slate-100">
+      <div class="rounded-2xl border border-line bg-surface-1 p-3.5">
+        <p class="text-[10px] uppercase tracking-[0.14em] text-slate-500">Habits</p>
+        <p class="mt-2 text-xl font-semibold leading-none tabular-nums text-slate-100">
           {activeHabits.length}
         </p>
       </div>
@@ -258,7 +258,7 @@
 
     <ConsistencyHeatmap logs={bodyState.logs} habits={bodyState.habits} days={90} onSelect={openNote} />
 
-    <div class="rounded-2xl border border-white/5 bg-surface-1 p-4">
+    <div class="rounded-2xl border border-line bg-surface-1 p-4">
       <div class="flex items-baseline justify-between gap-2">
         <h2 class="text-sm font-semibold text-slate-200">Habit breakdown</h2>
         <span class="text-[11px] text-slate-500">Last 14 days</span>
@@ -299,7 +299,7 @@
   {:else}
     <WeightCurve logs={bodyState.logs} days={30} />
 
-    <div class="rounded-2xl border border-white/5 bg-surface-1 p-4">
+    <div class="rounded-2xl border border-line bg-surface-1 p-4">
       <h2 class="text-sm font-semibold text-slate-200">Check-in trends</h2>
       <p class="mt-0.5 text-[11px] text-slate-500">Average of the last 14 days</p>
 
@@ -321,7 +321,7 @@
       </ul>
     </div>
 
-    <div class="rounded-2xl border border-white/5 bg-surface-1 p-4">
+    <div class="rounded-2xl border border-line bg-surface-1 p-4">
       <h2 class="text-sm font-semibold text-slate-200">Insights</h2>
 
       {#if bodyInsights.length === 0}
@@ -368,7 +368,7 @@
         </button>
       </div>
 
-      <div class="mt-3 rounded-xl border border-white/5 bg-surface-2/50 p-3">
+      <div class="mt-3 rounded-xl border border-line bg-surface-2/50 p-3">
         <p class="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Snapshot</p>
         <div class="mt-2 grid grid-cols-3 gap-2">
           {#each noteMetrics as metric (metric.label)}

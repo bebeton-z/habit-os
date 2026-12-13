@@ -26,8 +26,12 @@
     type RoutineSectionKey
   } from '../lib/state/body.svelte';
   import { loadCatalogState } from '../lib/state/catalog.svelte';
+  import { selectToday } from '../lib/state/selectedDate.svelte';
   import { openSession } from '../lib/state/session.svelte';
-  import { todayKey, formatHeaderDateKey } from '../lib/date';
+  import { checkinWindowAt } from '../lib/checkin-window';
+  import { playClick } from '../lib/feedback/audio';
+  import { pulse } from '../lib/feedback/haptics';
+  import { todayKey, formatHeaderDateKey, formatWeekdayDateKey } from '../lib/date';
   import { stretchSetCounts, workoutSetCounts } from '../lib/completion';
   import { estimateBlocksSeconds, formatEstimate } from '../lib/estimate';
   import type { RoutineBlock, Weekday } from '../lib/db/types';
@@ -48,8 +52,12 @@
   let weekDrawerOpen = $state(false);
   let catalogOpen = $state(false);
   let now = $state(new Date());
+  let loadedToday = todayKey();
 
   const isToday = $derived(bodyState.dateKey === todayKey());
+  const dayLog = $derived(bodyState.log);
+  const checkinWindow = $derived(checkinWindowAt(now));
+  const showCheckin = $derived(isToday && checkinWindow.slot !== null);
   const routine = $derived(bodyState.log?.body.routine);
   const lastWeight = $derived(lastWeightBefore(bodyState.dateKey));
   const items = $derived(sessionItems());
@@ -74,7 +82,16 @@
 
     const tick = setInterval(() => {
       now = new Date();
-      if (bodyState.dateKey !== todayKey()) void loadBody();
+      const today = todayKey();
+      if (today === loadedToday) return;
+      // Roll over only when the screen was showing the old today; a deliberately
+      // selected past day stays in place.
+      const wasShowingToday = bodyState.dateKey === loadedToday;
+      loadedToday = today;
+      if (wasShowingToday) {
+        selectToday();
+        void loadBody(today);
+      }
     }, 60_000);
 
     return () => clearInterval(tick);
@@ -82,6 +99,13 @@
 
   function handleCheckinFields(patch: Record<string, unknown>): void {
     setBodyFields(patch as Parameters<typeof setBodyFields>[0]);
+  }
+
+  function backToToday(): void {
+    playClick();
+    pulse();
+    selectToday();
+    void loadBody();
   }
 
   function blocksFor(key: RoutineSectionKey): RoutineBlock[] {
@@ -114,17 +138,20 @@
 </script>
 
 <section class="space-y-4 pt-[calc(0.75rem_+_env(safe-area-inset-top))]">
-  <header class="flex items-center justify-between gap-3">
+  <header class="flex items-start justify-between gap-3">
     <div class="min-w-0">
       <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-400">Body</p>
-      <h1 class="mt-1 truncate text-2xl font-semibold tracking-tight text-slate-50">
+      <h1 class="mt-1 truncate text-[22px] font-semibold leading-tight tracking-[-0.01em] text-slate-50">
         {formatHeaderDateKey(bodyState.dateKey)}
       </h1>
+      <p class="mt-1 text-xs text-slate-500">
+        {isToday ? 'Today' : formatWeekdayDateKey(bodyState.dateKey)}
+      </p>
     </div>
     <div class="flex shrink-0 items-center gap-2">
       <button
         type="button"
-        class="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-surface-2 text-slate-300 transition-transform active:scale-90"
+        class="flex h-11 w-11 items-center justify-center rounded-xl border border-line bg-surface-2 text-slate-300 transition-transform active:scale-90"
         aria-label="Exercise catalog"
         onclick={() => (catalogOpen = true)}
       >
@@ -132,7 +159,7 @@
       </button>
       <button
         type="button"
-        class="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-surface-2 text-slate-300 transition-transform active:scale-90"
+        class="flex h-11 w-11 items-center justify-center rounded-xl border border-line bg-surface-2 text-slate-300 transition-transform active:scale-90"
         aria-label="Weekly plan"
         onclick={() => (weekDrawerOpen = true)}
       >
@@ -141,20 +168,61 @@
     </div>
   </header>
 
+  {#if !isToday}
+    <div
+      class="flex items-center gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/10 px-3.5 py-3"
+    >
+      <span
+        class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 text-amber-300"
+      >
+        <Icon name="calendar" size={17} />
+      </span>
+      <div class="min-w-0 flex-1">
+        <p class="text-xs font-semibold text-amber-200">Viewing a past day</p>
+        <p class="mt-0.5 truncate text-[11px] text-amber-200/70">
+          Changes save to {formatWeekdayDateKey(bodyState.dateKey)}.
+        </p>
+      </div>
+      <button
+        type="button"
+        class="min-h-11 shrink-0 rounded-xl border border-amber-400/30 bg-amber-400/15 px-3 text-xs font-semibold text-amber-200 transition-transform active:scale-95"
+        onclick={backToToday}
+      >
+        Back to Today
+      </button>
+    </div>
+  {/if}
+
+  {#if bodyState.error}
+    <div class="rounded-2xl border border-red-500/20 bg-red-500/10 p-4">
+      <p class="text-xs leading-5 text-red-200">{bodyState.error}</p>
+      <button
+        type="button"
+        class="mt-2 flex min-h-10 items-center gap-1.5 rounded-lg bg-red-500/15 px-3 text-xs font-medium text-red-200 transition-transform active:scale-95"
+        onclick={() => void loadBody()}
+      >
+        <Icon name="refresh" size={14} />
+        Retry
+      </button>
+    </div>
+  {/if}
+
   {#if bodyState.loading}
     <div class="space-y-3" aria-hidden="true">
-      <div class="h-24 animate-pulse rounded-2xl border border-white/5 bg-surface-1"></div>
-      <div class="h-24 animate-pulse rounded-2xl border border-white/5 bg-surface-1"></div>
-      <div class="h-32 animate-pulse rounded-2xl border border-white/5 bg-surface-1"></div>
-      <div class="h-48 animate-pulse rounded-2xl border border-white/5 bg-surface-1"></div>
+      <div class="h-24 animate-pulse rounded-2xl border border-line bg-surface-1"></div>
+      <div class="h-24 animate-pulse rounded-2xl border border-line bg-surface-1"></div>
+      <div class="h-32 animate-pulse rounded-2xl border border-line bg-surface-1"></div>
+      <div class="h-48 animate-pulse rounded-2xl border border-line bg-surface-1"></div>
     </div>
-  {:else}
-    <CheckinCard
-      log={bodyState.log!}
-      {lastWeight}
-      {now}
-      onFields={handleCheckinFields}
-    />
+  {:else if dayLog}
+    {#if showCheckin}
+      <CheckinCard
+        log={dayLog}
+        {lastWeight}
+        {now}
+        onFields={handleCheckinFields}
+      />
+    {/if}
 
     <button
       type="button"
@@ -168,7 +236,7 @@
         <span class="block text-sm font-semibold text-emerald-100">Start Session</span>
         <span class="mt-0.5 block truncate text-[11px] text-emerald-200/70">
           {#if items.length === 0}
-            No exercises scheduled today
+            No exercises scheduled
           {:else if nextItem}
             Next: {nextItem.name} · set {nextItem.completedSets + 1} of {nextItem.targetSets}
           {:else}
@@ -182,7 +250,7 @@
     </button>
 
     <BiometricsPanel
-      log={bodyState.log!}
+      log={dayLog}
       {lastWeight}
       onFields={handleCheckinFields}
     />
@@ -194,8 +262,8 @@
           ? 'border-amber-400/15'
           : 'border-sky-400/15'} bg-surface-1"
       >
-        <div class="flex items-center justify-between border-b border-white/5 px-4 py-3">
-          <h2 class="text-sm font-semibold text-slate-200">
+        <div class="flex items-center justify-between border-b border-line px-4 py-3">
+          <h2 class="text-sm font-semibold tracking-tight text-slate-200">
             {section.title}
           </h2>
           <div class="flex shrink-0 items-center gap-2">
@@ -216,15 +284,14 @@
           <RoutineSection
             title={section.title}
             {blocks}
-            editable={isToday}
-            showChecks={isToday}
+            editable={true}
+            showChecks={true}
             showHeader={false}
             customExercises={bodyState.customExercises}
             onChange={(next) => updateDayBlocks(section.key, next)}
-            onStep={isToday
-              ? (blockId: string, delta: 1 | -1) => stepDayBlock(section.key, blockId, delta)
-              : undefined}
-            setCounts={isToday ? blockSetCountsFor : undefined}
+            onStep={(blockId: string, delta: 1 | -1) =>
+              stepDayBlock(section.key, blockId, delta)}
+            setCounts={blockSetCountsFor}
             onStartSession={(itemId) => startSession(itemId)}
             onCreateCustom={createCustomExercise}
             emptyHint={section.hint}
@@ -234,17 +301,37 @@
     {/each}
 
     <p class="px-1 pb-2 text-[11px] leading-5 text-slate-500">
-      Editing here changes today only. Wake-up and Bedtime templates live under the Week panel, and
-      today's Stretches total is {stretchSets.done}/{stretchSets.total} sets across all stretch
-      groups.
+      {#if isToday}
+        Editing here changes today only. Wake-up and Bedtime templates live under the Week panel,
+        and today's Stretches total is {stretchSets.done}/{stretchSets.total} sets across all
+        stretch groups.
+      {:else}
+        This day keeps its own routine snapshot. Saving recalculates and stores that day's
+        completion for History and the heatmap. Stretches total: {stretchSets.done}/{stretchSets
+          .total} sets.
+      {/if}
     </p>
+  {:else}
+    <div class="rounded-2xl border border-line bg-surface-1 p-6 text-center">
+      <p class="text-sm font-medium text-slate-200">Nothing logged on this day</p>
+      <p class="mx-auto mt-1 max-w-[16rem] text-xs leading-5 text-slate-400">
+        The day could not be opened. Go back to Today and try again.
+      </p>
+      <button
+        type="button"
+        class="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-accent px-4 text-sm font-semibold text-slate-950 transition-transform active:scale-95"
+        onclick={backToToday}
+      >
+        Back to Today
+      </button>
+    </div>
   {/if}
 </section>
 
 <WeekDrawer
   open={weekDrawerOpen}
   plan={bodyState.plan}
-  todayRoutine={routine}
+  todayRoutine={isToday ? routine : undefined}
   fixedStretches={bodyState.fixedStretches}
   customExercises={bodyState.customExercises}
   onClose={() => (weekDrawerOpen = false)}

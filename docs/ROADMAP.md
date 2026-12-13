@@ -68,13 +68,13 @@ The app must be genuinely useful after Phase A, and protected after Phase B.
 - [x] `dailyLogs[date].body.routine` is cloned once from `weeklyPlan[weekday]` on first open, then stays independent.
 - [x] Editing today modifies only today; editing `weeklyPlan` affects only future uninitialized days.
 - [x] M4 follow-up (2026-12-10): editing today's weekday template also refreshes today's routine while nothing is checked off; a `Sync today from template` button covers checked days.
-- [x] Past days are read-only for exercises; `body.note` is editable on every date.
+- [x] ~~Past days are read-only for exercises~~ *(superseded 2026-12-12: Body now edits any day inside the shared today − 7 window)*; `body.note` is editable on every date.
 - [x] Stretches support optional `Morning` / `Post-workout` / `Night` sub-groups, each checked off separately.
 
 **Body screen UX**
 - [x] Contextual single check-in card by time of day: Morning (Sleep `6h`–`9h` + `±0.5h`, Heavy/Normal/Refreshed), Afternoon (Energy & Focus `1–10`), Night (Stress `1–10` + direct decimal Weight `kg` with last weight as subtle reference).
 - [x] Card collapses to a summary line once answered; expandable `All Biometrics` section exposes every field.
-- [x] Bottom: 90-day GitHub-style consistency heatmap; tapping a square opens that date's read-only snapshot + editable note.
+- [x] Bottom: 90-day GitHub-style consistency heatmap; tapping a square opens that date's snapshot (editable in Body since 2026-12-12) + editable note.
 - [x] M4 follow-up (2026-12-10): heatmap header stays static, the 13-week grid scrolls horizontally and auto-scrolls to today; Body actions compact; screen headers respect the top safe area.
 - [x] Inline SVG 7-day moving-average weight curve (sparse-data safe). No anatomical silhouette SVG.
 
@@ -150,6 +150,18 @@ The roadmap's original M6 (15-second Night Check-in) was moved to **M6.5** by th
 **Done when:** closing out a day with 3–5 pending habits takes about 15 seconds.
 
 *M6.5 note (2026-12-12): the swipeable card deck was replaced by the existing bottom-sheet check-in, which now includes the pending-habit list. A swipe deck duplicates the Today cards and is easier to misfire one-handed; the sheet is the same surface the user already answers at night. IndexedDB stays **v4**, no migration. The ~15-second timing is a manual phone check listed in `CHANGELOG.md`.*
+
+### M6.75 — Module 1: shared day editing, check-in windows, 10:00 PM reminder, themes (2026-12-12, user-requested)
+
+- [x] One shared selected day between Today and Body (`today − 7 … today`): Body opens on the date chosen on Today, and its `Back to Today` button returns both screens.
+- [x] Past days are editable in Body (workout, daily stretches, set logs, biometrics) and recalculate + persist that date's `completion` snapshot using its frozen weights.
+- [x] Strict check-in windows: Morning `05:00–11:59`, Afternoon `12:00–17:59`, Night `22:00–23:59`; no contextual check-in card `18:00–21:59`; every check-in prompt and quick entry hidden `00:00–04:59`.
+- [x] Local `10:00 PM` night check-in reminder (only when stress or weight is still missing) with a Settings `10:00 PM Night Check-in Reminder` switch, permission status, and notification tap that focuses the app.
+- [x] Light / Dark / System appearance with a pre-paint theme boot script, token remap for cards/text/borders, and a themed slider track.
+- [x] Spacing, border, and typography polish on Today / Body / Stats / Settings; new hand-written streak badge (compact pill, eye-safe at 12–16 px).
+- [x] `svelte-check` 0 errors, `npm run build` passes, no console errors in desktop Chrome.
+
+*M6.75 note (2026-12-12): schema stays **v4**; new settings keys `themeMode` and `nightReminderEnabled` live in the existing `settings` store, all lazy, no migration. The reminder is a page-side scheduler (30 s tick + `visibilitychange`) that shows the notification through the service worker; Android can delay or skip it while the PWA is fully closed, so it never claims background-alarm reliability. Opening a past day clones that weekday's routine into a day log once (same behavior as today); the day's completion is only rewritten when it is edited, via `rescoreCompletion`.*
 
 ---
 

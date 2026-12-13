@@ -544,3 +544,70 @@ validated JSON import plus a silent Google Drive backup/restore path. No AI beha
 5. **Settings → Google Drive Sync**: paste the `/exec` URL from `docs/APPS_SCRIPT.md`, Save, then **Sync Now**. The status goes `Syncing…` → `Synced`, and `habit_body_os_backup.json` appears in Drive.
 6. Airplane mode: change a habit; the status shows **Sync error** / offline while the habit change persists locally. Reconnect and tap **Sync Now**; it turns **Synced**.
 7. On a fresh install (or after clearing site data), restore the key, paste the URL, tap **Restore from Drive**, confirm, and verify the data and dates come back.
+
+---
+
+## Module 1 — shared day editing, check-in windows, 10 PM reminder, themes (2026-12-12)
+
+**Scope:** user-requested upgrade between M7 and M8. Today and Body now share one selected
+day (today − 7 … today); Body edits past days; check-ins follow strict time windows; a local
+10:00 PM night reminder has a Settings switch; light/dark/system themes and a UI polish pass
+ship together.
+
+### New files
+
+| File | Purpose |
+|---|---|
+| `src/lib/state/selectedDate.svelte.ts` | One shared selected day, clamped to today − 7 … today. |
+| `src/lib/checkin-window.ts` | Morning/afternoon/night windows, quiet evening, midnight lockout. |
+| `src/lib/notifications/night-reminder.ts` | One-per-day 10:00 PM notification through the service worker, with readable outcomes. |
+| `src/lib/state/reminder.svelte.ts` | Rune state, 30 s scheduler, permission handling, and the persisted switch. |
+| `src/lib/state/theme.svelte.ts` | System/light/dark preference, `<html data-theme>`, theme-color, localStorage mirror. |
+| `src/lib/components/StreakBadge.svelte` | Compact hand-written flame badge used on Today and Stats. |
+| `public/notification-click.js` | Workbox-imported `notificationclick` handler that focuses or opens the app. |
+
+### Modified files
+
+| File | Change |
+|---|---|
+| `src/lib/state/today.svelte.ts` | `loadToday` / `selectViewDate` now read and write the shared selected day. |
+| `src/lib/state/body.svelte.ts` | Date-aware `loadBody`, editable past days, `rescoreCompletion` for non-today edits. |
+| `src/screens/Body.svelte` | Past-day banner with `Back to Today`, window-gated check-in card, always-editable routines. |
+| `src/screens/Today.svelte` | Header/typography polish, `StreakBadge`, shared date driving the arrows. |
+| `src/screens/Stats.svelte` | `StreakBadge` card, spacing/border polish. |
+| `src/screens/Settings.svelte` | Appearance card (System/Light/Dark) and `10:00 PM Night Check-in Reminder` switch. |
+| `src/lib/components/CheckinCard.svelte` | Strict window slot, hides itself outside morning/afternoon/night. |
+| `src/lib/components/QuickCheckin.svelte` | Same windows; closes on quiet/lockout, no prompt after midnight. |
+| `src/lib/components/SliderField.svelte` | Themed track fill variables for both themes. |
+| `src/lib/components/ProgressRing.svelte` | Theme-aware track and accent stroke. |
+| `src/lib/components/WeightCurve.svelte` | Point outline follows the card token. |
+| `src/lib/components/BiometricsPanel.svelte` | Date-neutral copy and token borders. |
+| `src/App.svelte`, `src/main.ts`, `index.html`, `src/app.css`, `vite.config.ts` | Nav border token, theme/reminder boot, pre-paint theme script, light tokens + themed slider, Workbox importScripts. |
+
+### Data / schema
+
+- IndexedDB stays **v4**. No migration, no store change.
+- New settings keys: `themeMode` (`system` | `light` | `dark`) and `nightReminderEnabled` (boolean).
+- `dailyLogs[date].completion` is rewritten for past dates only when that day is edited.
+
+### Known limitations
+
+- The 10:00 PM reminder is a foreground scheduler: it fires while the app is open or when it
+  returns to the foreground. Android may delay it while the PWA is fully closed.
+- Permission must be granted from the Settings switch; if Chrome has blocked notifications the
+  switch reports it and changes nothing.
+- Opening a past day for the first time clones that weekday's routine into the day log
+  (same lazy rule as today) and shows a 0 progress day.
+- Light mode is tuned from token remaps; unusual custom colors inside chat Markdown fall back to
+  the same dark text tokens and stay readable, but the weekly-brief accent is a darker cyan.
+
+### Manual verification on Android (Chrome, installed PWA)
+
+1. Today → `<` to yesterday: the `Editing past day` badge shows. Open **Body**: the same date opens with the past-day banner.
+2. Tap a set stepper or check a stretch, back out and reopen: the value persists; Stats/heatmap reflect that date's new percentage.
+3. Tap **Back to Today** on Body, then Today: both show today again.
+4. Between 18:00 and 21:59, Body shows no check-in card and no check-in sheet opens.
+5. Between 00:00 and 04:59, no check-in prompt or quick entry appears anywhere.
+6. At/after 22:00 with stress or weight missing: grant notifications in **Settings → Night reminder**, keep the app open, and confirm the 10:00 PM notification; tapping it focuses the app. Turn the switch off and confirm no new notification next night.
+7. **Settings → Appearance**: switch System/Light/Dark; cards, borders, sliders, nav, and chat text stay legible, and the choice survives a reload with no flash.
+8. Airplane mode: repeat steps 1, 2, 4, 7 — everything except the notification is local.

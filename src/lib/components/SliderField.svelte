@@ -17,6 +17,8 @@
 
   const display = $derived(value === undefined ? '—' : String(value));
   const fallback = $derived(Math.round((min + max) / 2));
+  const current = $derived(Math.min(max, Math.max(min, value ?? fallback)));
+  const fillPct = $derived(((current - min) / Math.max(1, max - min)) * 100);
 
   function handle(event: Event): void {
     const input = event.currentTarget as HTMLInputElement;
@@ -37,7 +39,7 @@
     value={value ?? fallback}
     aria-label={label}
     class="mt-0.5 h-11 w-full cursor-pointer bg-transparent"
-    style={`accent-color:${color}`}
+    style={`--slider-color:${color};--slider-fill:${fillPct}%`}
     oninput={handle}
   />
   <div class="flex justify-between text-[10px] tabular-nums text-slate-500">

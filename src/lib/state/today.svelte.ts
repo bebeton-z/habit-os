@@ -24,9 +24,15 @@ import {
 } from '../completion';
 import { stepSectionSets } from '../set-progress';
 import { loadPriorities, priorityState } from './priorities.svelte';
+import {
+  clampDateKey,
+  MAX_PAST_DAYS,
+  selectToday,
+  selectedDate,
+  setSelectedDate
+} from './selectedDate.svelte';
 
-/** How many days back Today can edit (today included). */
-export const MAX_PAST_DAYS = 7;
+export { MAX_PAST_DAYS };
 
 export interface HabitDraft {
   name: string;
@@ -168,9 +174,15 @@ export function computeStreak(habits: Habit[], logs: DailyLog[], today: string):
   return streak;
 }
 
-/** Loads (or creates) today's log and the habit list. Safe to call repeatedly. */
+/**
+ * Loads (or creates) today's log and the habit list. Safe to call repeatedly.
+ * The visible day comes from the shared `selectedDate` state, so returning to
+ * Today after browsing Body keeps the same day selected.
+ */
 export async function loadToday(): Promise<void> {
   const dateKey = todayKey();
+  if (todayState.dateKey !== dateKey) selectToday();
+  const viewKey = clampDateKey(selectedDate.dateKey);
   todayState.loading = todayState.log === null;
   todayState.error = null;
 
@@ -199,10 +211,13 @@ export async function loadToday(): Promise<void> {
       await saveDailyLog(snapshotLog(log));
     }
 
+    const viewLog = viewKey === dateKey ? log : ((await getDailyLog(viewKey)) ?? null);
+
     todayState.dateKey = dateKey;
-    todayState.viewDate = dateKey;
+    todayState.viewDate = viewKey;
+    setSelectedDate(viewKey);
     todayState.allHabits = allHabits;
-    todayState.log = log;
+    todayState.log = viewLog;
     todayState.celebrated = celebrated;
     todayState.logs = logs;
     todayState.streak = computeStreak(allHabits, logs, dateKey);
@@ -215,9 +230,7 @@ export async function loadToday(): Promise<void> {
 
 /** Switches the visible/editable day (clamped to today − 7 … today). */
 export async function selectViewDate(dateKey: string): Promise<void> {
-  const today = todayState.dateKey;
-  const earliest = addDaysToKey(today, -MAX_PAST_DAYS);
-  const clamped = dateKey > today ? today : dateKey < earliest ? earliest : dateKey;
+  const clamped = setSelectedDate(dateKey);
 
   todayState.error = null;
   try {
