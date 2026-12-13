@@ -5,6 +5,7 @@ import {
   collectStretchBlocks,
   completedSets
 } from '../routine';
+import { notifyLocalDataChange } from '../sync/write-beacon';
 import { syncDailyEntries } from './entries';
 import { getDB } from './index';
 import { toPlain } from './plain';
@@ -18,6 +19,7 @@ export async function getDailyLog(date: string): Promise<DailyLog | undefined> {
 export async function saveDailyLog(log: DailyLog): Promise<void> {
   const db = await getDB();
   await db.put('dailyLogs', toPlain(log));
+  notifyLocalDataChange();
 }
 
 /**
@@ -39,6 +41,7 @@ export async function ensureDailyLog(date: string, activeHabits: Habit[]): Promi
 
   const log: DailyLog = { date, habits, body: {} };
   await db.put('dailyLogs', toPlain(log));
+  notifyLocalDataChange();
   return log;
 }
 

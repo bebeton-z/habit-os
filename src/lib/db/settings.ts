@@ -1,3 +1,4 @@
+import { notifyLocalDataChange } from '../sync/write-beacon';
 import { getDB } from './index';
 import { toPlain } from './plain';
 
@@ -10,6 +11,7 @@ export async function getSetting<T>(key: string): Promise<T | undefined> {
 export async function setSetting<T>(key: string, value: T): Promise<void> {
   const db = await getDB();
   await db.put('settings', toPlain({ key, value }));
+  notifyLocalDataChange();
 }
 
 export async function getAllSettings(): Promise<Record<string, unknown>> {
@@ -21,4 +23,5 @@ export async function getAllSettings(): Promise<Record<string, unknown>> {
 export async function deleteSetting(key: string): Promise<void> {
   const db = await getDB();
   await db.delete('settings', key);
+  notifyLocalDataChange();
 }

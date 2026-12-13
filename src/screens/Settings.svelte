@@ -12,7 +12,22 @@
   import { loadProfile, profileState, setUserName } from '../lib/state/profile.svelte';
   import { goBack, goTo } from '../lib/state/app.svelte';
   import { aiState, clearAiKey, loadAiKey, saveAiKey } from '../lib/state/ai.svelte';
+  import { loadFeedbackPrefs } from '../lib/state/feedback.svelte';
+  import { loadToday } from '../lib/state/today.svelte';
+  import { loadBody } from '../lib/state/body.svelte';
+  import { loadChats } from '../lib/state/chats.svelte';
+  import { loadCatalogState } from '../lib/state/catalog.svelte';
+  import { loadPriorities } from '../lib/state/priorities.svelte';
   import { exportFullBackup, exportGranularCsv } from '../lib/sync/export';
+  import { applyBackup, backupSummary, parseBackupPayload } from '../lib/sync/import';
+  import { fetchDriveBackup, markDriveInSync, syncNow } from '../lib/sync/drive';
+  import {
+    armDriveSync,
+    disarmDriveSync,
+    driveState,
+    loadDriveSyncSettings,
+    saveDriveSyncUrl
+  } from '../lib/state/drive.svelte';
 
   let nameDraft = $state('');
   let nameSaving = $state(false);
@@ -33,8 +48,16 @@
 
   let exportingCsv = $state(false);
   let exportingJson = $state(false);
+  let importBusy = $state(false);
   let exportNote = $state<string | null>(null);
   let exportError = $state<string | null>(null);
+  let fileInput: HTMLInputElement | null = null;
+
+  let driveUrlDraft = $state('');
+  let driveUrlSaving = $state(false);
+  let driveBusy = $state(false);
+  let driveNote = $state<string | null>(null);
+  let driveError = $state<string | null>(null);
 
   const physiqueCurrent = $derived(currentGoalText('physique'));
   const generalCurrent = $derived(currentGoalText('general'));
@@ -48,6 +71,28 @@
     nameDraft.trim().length > 0 && nameDraft.trim() !== profileState.name
   );
   const keyChanged = $derived(keyDraft.trim().length > 0 && keyDraft.trim() !== aiState.apiKey);
+  const driveUrlChanged = $derived(driveUrlDraft.trim() !== driveState.url);
+  const driveSyncing = $derived(driveState.status === 'syncing');
+
+  const syncStatusLabel = $derived(
+    driveState.status === 'syncing'
+      ? 'Syncing…'
+      : driveState.status === 'synced'
+        ? 'Synced'
+        : driveState.status === 'error'
+          ? 'Sync error'
+          : 'Idle'
+  );
+
+  const syncStatusClass = $derived(
+    driveState.status === 'syncing'
+      ? 'text-sky-300'
+      : driveState.status === 'synced'
+        ? 'text-emerald-300'
+        : driveState.status === 'error'
+          ? 'text-rose-300'
+          : 'text-slate-400'
+  );
 
   onMount(() => {
     hapticsSupported = isHapticsSupported();
@@ -61,7 +106,14 @@
       physiqueDraft = currentGoalText('physique');
       generalDraft = currentGoalText('general');
     });
+    void loadDriveSyncSettings().then(() => {
+      driveUrlDraft = driveState.url;
+    });
   });
+
+  function messageOf(cause: unknown): string {
+    return cause instanceof Error ? cause.message : String(cause);
+  }
 
   function reportFeedbackError(cause: unknown): void {
     feedbackError = cause instanceof Error ? cause.message : String(cause);
@@ -194,10 +246,144 @@
       playClick();
       pulse();
     } catch (cause) {
-      exportError = cause instanceof Error ? cause.message : String(cause);
+      exportError = messageOf(cause);
     } finally {
       exportingJson = false;
     }
+  }
+
+  /** Re-hydrates every rune module after a restore/import replaced the data. */
+  async function reloadLocalState(): Promise<void> {
+    // Today and Body both lazily create the current day, so run them in order
+    // rather than racing two idempotent clones.
+    await loadToday();
+    await loadBody();
+    await Promise.all([
+      loadChats(),
+      loadGoals(),
+      loadProfile(),
+      loadPriorities(),
+      loadFeedbackPrefs(),
+      loadAiKey(),
+      loadCatalogState(),
+      loadDriveSyncSettings()
+    ]);
+    nameDraft = profileState.name;
+    keyDraft = aiState.apiKey;
+    physiqueDraft = currentGoalText('physique');
+    generalDraft = currentGoalText('general');
+    driveUrlDraft = driveState.url;
+  }
+
+  function importConfirmation(summary: string): string {
+    return [
+      'Import this backup and replace all local data on this device?',
+      '',
+      summary,
+      '',
+      'This cannot be undone. Your Gemini API key stays on this device unless the backup includes one.'
+    ].join('\n');
+  }
+
+  async function handleImportFile(event: Event): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || importBusy) return;
+
+    importBusy = true;
+    exportError = null;
+    exportNote = null;
+    try {
+      const backup = parseBackupPayload(await file.text());
+      if (!window.confirm(importConfirmation(backupSummary(backup)))) {
+        exportNote = 'Import cancelled. Nothing changed.';
+        return;
+      }
+
+      const result = await applyBackup(backup);
+      await reloadLocalState();
+      await disarmDriveSync();
+      exportNote = `Imported ${result.habits} habits, ${result.days} logged days, and ${result.threads} chats.`;
+      playClick();
+      pulse();
+    } catch (cause) {
+      exportError = messageOf(cause);
+    } finally {
+      importBusy = false;
+    }
+  }
+
+  async function handleDriveUrlSave(): Promise<void> {
+    if (driveUrlSaving || !driveUrlChanged) return;
+    if (driveUrlDraft.trim() && !/^https?:\/\//i.test(driveUrlDraft.trim())) {
+      driveError = 'Paste the full Web App URL that starts with https://.';
+      return;
+    }
+    driveUrlSaving = true;
+    driveError = null;
+    driveNote = null;
+    try {
+      await saveDriveSyncUrl(driveUrlDraft);
+      driveUrlDraft = driveState.url;
+      playClick();
+      pulse();
+    } catch (cause) {
+      driveError = messageOf(cause);
+    } finally {
+      driveUrlSaving = false;
+    }
+  }
+
+  async function handleSyncNow(): Promise<void> {
+    if (driveSyncing || !driveState.url) return;
+    driveBusy = true;
+    driveError = null;
+    driveNote = null;
+    try {
+      const result = await syncNow();
+      if (!result.ok) driveError = result.message;
+      else {
+        driveNote = 'Backup uploaded to Google Drive.';
+        playClick();
+        pulse();
+      }
+    } catch (cause) {
+      driveError = messageOf(cause);
+    } finally {
+      driveBusy = false;
+    }
+  }
+
+  async function handleRestoreFromDrive(): Promise<void> {
+    if (driveBusy || driveSyncing || !driveState.url) return;
+    driveBusy = true;
+    driveError = null;
+    driveNote = null;
+    try {
+      const backup = await fetchDriveBackup();
+      if (!window.confirm(importConfirmation(backupSummary(backup)))) {
+        driveNote = 'Restore cancelled. Nothing changed.';
+        return;
+      }
+
+      const result = await applyBackup(backup);
+      await armDriveSync();
+      markDriveInSync();
+      await reloadLocalState();
+      driveNote = `Restored ${result.habits} habits, ${result.days} logged days, and ${result.threads} chats.`;
+      playClick();
+      pulse();
+    } catch (cause) {
+      driveError = messageOf(cause);
+    } finally {
+      driveBusy = false;
+    }
+  }
+
+  function clockLabel(timestamp: number): string {
+    const date = new Date(timestamp);
+    return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
   }
 </script>
 
@@ -411,8 +597,9 @@
       <h2 class="text-sm font-semibold text-slate-200">Data & export</h2>
     </div>
     <p class="mt-2 text-sm leading-6 text-slate-400">
-      Download a clean per-set CSV for spreadsheets, Python, or an external AI, or save a complete
-      JSON backup. Files are created on this device; nothing is uploaded.
+      Download a clean per-set CSV for spreadsheets, Python, or an external AI, or save and restore a
+      complete JSON backup. Export files are created on this device; use Google Drive Sync below for
+      a cloud copy.
     </p>
 
     <div class="mt-3 space-y-2">
@@ -434,6 +621,23 @@
         <Icon name="archive" size={16} />
         {exportingJson ? 'Building backup…' : 'Export Full Backup (JSON)'}
       </button>
+      <input
+        class="sr-only"
+        type="file"
+        accept="application/json,.json"
+        aria-label="Import backup JSON file"
+        bind:this={fileInput}
+        onchange={handleImportFile}
+      />
+      <button
+        type="button"
+        class="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-surface-2 px-4 text-sm font-semibold text-slate-200 transition-transform active:scale-[0.98] disabled:opacity-50"
+        disabled={importBusy}
+        onclick={() => fileInput?.click()}
+      >
+        <Icon name="up" size={16} />
+        {importBusy ? 'Importing…' : 'Import Backup (JSON)'}
+      </button>
     </div>
 
     {#if exportNote}
@@ -442,6 +646,92 @@
     {#if exportError}
       <p class="mt-2 rounded-lg bg-red-500/10 px-3 py-2 text-xs leading-5 text-red-300" role="alert">
         {exportError}
+      </p>
+    {/if}
+  </div>
+
+  <div class="rounded-2xl border border-white/5 bg-surface-1 p-5">
+    <div class="flex items-center gap-2">
+      <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/10 text-cyan-300">
+        <Icon name="archive" size={16} />
+      </span>
+      <h2 class="text-sm font-semibold text-slate-200">Google Drive Sync</h2>
+      <span class="ml-auto text-[11px] font-medium {syncStatusClass}" role="status">
+        {syncStatusLabel}
+      </span>
+    </div>
+    <p class="mt-2 text-sm leading-6 text-slate-400">
+      Paste your Google Apps Script Web App URL to keep one silent backup on your Drive. Sync runs
+      after changes, when you leave the app, and when you come back online.
+    </p>
+
+    <div class="mt-3 flex gap-2">
+      <input
+        type="url"
+        class="min-h-12 w-full min-w-0 flex-1 rounded-xl border border-white/10 bg-surface-2 px-3 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-accent/60"
+        placeholder="https://script.google.com/macros/s/…/exec"
+        autocomplete="off"
+        autocapitalize="none"
+        spellcheck="false"
+        aria-label="Google Apps Script URL"
+        bind:value={driveUrlDraft}
+      />
+      <button
+        type="button"
+        class="min-h-12 rounded-xl bg-accent px-4 text-sm font-semibold text-slate-950 transition-transform active:scale-[0.98] disabled:opacity-40"
+        disabled={driveUrlSaving || !driveUrlChanged}
+        onclick={() => void handleDriveUrlSave()}
+      >
+        {driveUrlSaving ? 'Saving…' : 'Save'}
+      </button>
+    </div>
+
+    <div class="mt-2 flex items-center justify-between gap-2">
+      <p class="text-[11px] text-slate-500">
+        {#if driveState.lastSyncedAt}
+          Last sync: {clockLabel(driveState.lastSyncedAt)}
+        {:else if driveState.url}
+          Not synced yet
+        {:else}
+          Not configured
+        {/if}
+      </p>
+      {#if driveState.url && !driveState.armed}
+        <p class="text-[11px] text-slate-500">Tap Sync Now to start</p>
+      {/if}
+    </div>
+
+    <div class="mt-3 space-y-2">
+      <button
+        type="button"
+        class="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-slate-950 transition-transform active:scale-[0.98] disabled:opacity-50"
+        disabled={driveBusy || driveSyncing || !driveState.url}
+        onclick={() => void handleSyncNow()}
+      >
+        <Icon name="refresh" size={16} />
+        {driveSyncing ? 'Syncing…' : 'Sync Now'}
+      </button>
+      <button
+        type="button"
+        class="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-surface-2 px-4 text-sm font-semibold text-slate-200 transition-transform active:scale-[0.98] disabled:opacity-50"
+        disabled={driveBusy || driveSyncing || !driveState.url}
+        onclick={() => void handleRestoreFromDrive()}
+      >
+        <Icon name="restore" size={16} />
+        {driveBusy && !driveSyncing ? 'Restoring…' : 'Restore from Drive'}
+      </button>
+    </div>
+
+    {#if driveNote}
+      <p class="mt-2 text-[11px] leading-4 text-emerald-300" role="status">{driveNote}</p>
+    {/if}
+    {#if driveError}
+      <p class="mt-2 rounded-lg bg-red-500/10 px-3 py-2 text-xs leading-5 text-red-300" role="alert">
+        {driveError}
+      </p>
+    {:else if driveState.status === 'error' && driveState.message}
+      <p class="mt-2 rounded-lg bg-amber-500/10 px-3 py-2 text-xs leading-5 text-amber-200" role="status">
+        {driveState.message}
       </p>
     {/if}
   </div>
@@ -558,13 +848,5 @@
       Weight is stored in kilograms. Weeks start on Monday, which also drives the automatic
       Weekly Brief.
     </p>
-  </div>
-
-  <div class="rounded-2xl border border-white/5 bg-surface-1 p-5">
-    <h2 class="text-sm font-semibold text-slate-200">Coming soon</h2>
-    <ul class="mt-2 space-y-1.5 text-sm text-slate-400">
-      <li>Google Drive backup (via Apps Script)</li>
-      <li>Restore from a JSON backup</li>
-    </ul>
   </div>
 </section>

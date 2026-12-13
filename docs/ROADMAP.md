@@ -143,26 +143,30 @@ The roadmap's original M6 (15-second Night Check-in) was moved to **M6.5** by th
 **Done when:** the user asks "how consistent was I this week?" and gets an answer grounded in real dates and numbers. *(Met in desktop Chrome; final acceptance on the phone.)*
 
 ### M6.5 — 15-second Night Check-in (deferred from the original M6)
-- [ ] Swipeable card deck of pending habits (swipe to complete / skip, thumb-friendly).
-- [ ] Final card: quick sliders for Energy / Focus / Stress, saved to today's body log.
-- [ ] Reachable from Today; completes in ~15 seconds with one thumb.
+- [x] Pending-habit quick-toggle list inside the night Quick Check-in sheet (tap to complete; counters use `-` / `+` steppers). Replaces the swipe deck with a more reliable, thumb-friendly list.
+- [x] Night card keeps the spec's **Stress** `1–10` slider and **Weight (kg)** field; `Energy` / `Focus` stay available in Body's `All Biometrics`.
+- [x] Reachable on launch and on return to the PWA during the night window; auto-closes when stress, weight, and every pending habit are done; `Later` dismisses.
 
 **Done when:** closing out a day with 3–5 pending habits takes about 15 seconds.
+
+*M6.5 note (2026-12-12): the swipeable card deck was replaced by the existing bottom-sheet check-in, which now includes the pending-habit list. A swipe deck duplicates the Today cards and is easier to misfire one-handed; the sheet is the same surface the user already answers at night. IndexedDB stays **v4**, no migration. The ~15-second timing is a manual phone check listed in `CHANGELOG.md`.*
 
 ---
 
 ## Phase B — Safety net
 
 ### M7 — Settings, export/import, Drive backup
-- [ ] Settings drawer: ~~Gemini API key field (stored locally only)~~ *(shipped in M6)*, **Physique Goal** + **General Goal** freeform fields writing dated `goalHistory` entries, Apps Script URL.
-- [ ] Manual `.json` export and import (validated, with overwrite confirmation).
-- [ ] Single master file `habit_body_os_backup.json` (excludes temporary audio blobs; excludes the API key by default).
-- [ ] Debounced Drive sync (15 s idle, or on `visibilitychange`/`pagehide`/`online`) through the Apps Script Web App.
-- [ ] One-tap **Restore from Drive** with validation and confirmation.
-- [ ] If the user has no Apps Script yet, agent provides the script and step-by-step deploy instructions.
-- [ ] Sync status indicator (idle / syncing / error) that never blocks the UI.
+- [x] Settings drawer: ~~Gemini API key field (stored locally only)~~ *(shipped in M6)*, **Physique Goal** + **General Goal** freeform fields writing dated `goalHistory` entries, Apps Script URL.
+- [x] Manual `.json` export and import (validated, with overwrite confirmation).
+- [x] Single master file `habit_body_os_backup.json` (excludes temporary audio blobs; excludes the API key by default).
+- [x] Debounced Drive sync (15 s idle, or on `visibilitychange`/`pagehide`/`online`) through the Apps Script Web App.
+- [x] One-tap **Restore from Drive** with validation and confirmation.
+- [x] If the user has no Apps Script yet, agent provides the script and step-by-step deploy instructions.
+- [x] Sync status indicator (idle / syncing / error) that never blocks the UI.
 
 **Done when:** data survives uninstalling and reinstalling the PWA via restore, and sync failures never lose local data.
+
+*M7 note (2026-12-12): manual import validates every array before touching data, then replaces all stores in one transaction and keeps the local `settings.geminiApiKey` when the file omits it. Background uploads are armed only after an explicit **Sync Now** (or a restore), so pasting a new URL can never overwrite an existing Drive file during the 15 s debounce. The status label is `Idle` / `Syncing…` / `Synced` / `Sync error`; the last-sync time is session-only and never written back (avoids a sync loop). Schema stays **v4**; new settings keys are `driveSyncUrl` and `driveSyncArmed`. Apps Script code and deploy steps: `docs/APPS_SCRIPT.md`. The Drive round-trip and fresh-install restore are the remaining manual phone checks in `CHANGELOG.md`.*
 
 ---
 

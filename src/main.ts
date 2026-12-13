@@ -3,6 +3,8 @@ import './app.css';
 import App from './App.svelte';
 import { installAudioUnlock } from './lib/feedback/audio';
 import { installHapticsUnlock } from './lib/feedback/haptics';
+import { installDriveAutoSync, resumeDriveSync } from './lib/sync/drive';
+import { loadDriveSyncSettings } from './lib/state/drive.svelte';
 import { loadFeedbackPrefs } from './lib/state/feedback.svelte';
 import { loadProfile } from './lib/state/profile.svelte';
 import { loadPriorities } from './lib/state/priorities.svelte';
@@ -21,5 +23,10 @@ installHapticsUnlock();
 void loadFeedbackPrefs();
 void loadProfile();
 void loadPriorities();
+void loadDriveSyncSettings().then(() => resumeDriveSync());
+
+// The Drive worker only listens for local writes and lifecycle events; it never
+// blocks boot or a user action.
+installDriveAutoSync();
 
 export default app;

@@ -486,3 +486,61 @@ estimates, and manual exports. No AI behavior changed.
 4. Tap **Undo Set (-1)** during rest: the rest cancels, the set count drops by one, and the view returns to `Set X of N`.
 5. Complete a timed stretch: it records the planned duration. Complete a set with a quick `+1` on Body: no measured time is stored.
 6. **Settings → Data & export**: export the CSV, open it in a spreadsheet/Python, and confirm the 17 headers and one row per set. Export the JSON and confirm the API key is absent while habits, logs, and chats are present.
+
+---
+
+## M6.5 + M7 — Night check-in completion, import & Drive sync (2026-12-12)
+
+**Scope:** the night `QuickCheckin` sheet now closes pending habits, and Settings gains a
+validated JSON import plus a silent Google Drive backup/restore path. No AI behavior changed.
+
+### New files
+
+| File | Purpose |
+|---|---|
+| `src/lib/sync/write-beacon.ts` | Dependency-free write signal (`onLocalDataChange` / `notifyLocalDataChange`) used by repositories and the Drive worker. |
+| `src/lib/sync/drive.ts` | Debounced Drive upload (15 s), lifecycle flush, single in-flight request, revision tracking, status updates, and `fetchDriveBackup()`. |
+| `src/lib/sync/import.ts` | Backup validation, overwrite apply in one transaction, API-key preservation, and summary text. |
+| `src/lib/state/drive.svelte.ts` | Drive URL/status rune state, persisted `driveSyncUrl` / `driveSyncArmed`, and arming helpers. |
+| `docs/APPS_SCRIPT.md` | Complete Apps Script (`doPost` / `doGet`, `habit_body_os_backup.json`) plus 4-step deploy instructions. |
+
+### Modified files
+
+| File | Change |
+|---|---|
+| `src/lib/components/QuickCheckin.svelte` | Slot is re-evaluated on launch and `visibilitychange`; night sheet lists pending habits (check / counter / avoid) and auto-closes when stress + weight + all habits are done. |
+| `src/lib/db/settings.ts`, `habits.ts`, `dailyLogs.ts`, `threads.ts`, `messages.ts` | Every write calls the beacon. |
+| `src/screens/Settings.svelte` | `Import Backup (JSON)` picker, **Google Drive Sync** card (URL, status, Sync Now, Restore from Drive), full state re-hydration after apply; "Coming soon" card removed. |
+| `src/main.ts` | Loads Drive settings and installs the background worker after mount. |
+| `docs/ROADMAP.md`, `docs/DECISIONS.md` | M6.5 and M7 ticked; decisions logged. |
+
+### Data / schema
+
+- IndexedDB **v4** unchanged; no migration, no stores or indexes.
+- New settings keys: `driveSyncUrl` (string), `driveSyncArmed` (boolean). Both are additive and optional.
+- The backup stays `habit_body_os_backup.json` in the Drive root; it contains habits, daily logs, threads, messages, and settings, with `geminiApiKey` excluded.
+
+### Behavior notes
+
+- Local writes schedule an upload 15 s later; `visibilitychange`, `pagehide`, and `online` flush pending changes. Offline or failed uploads only change the status label — local data is untouched.
+- Background sync starts only after an explicit **Sync Now** (or a restore). Changing the URL or importing a JSON file disarms it, so an existing Drive file cannot be overwritten by accident.
+- Manual import and Drive restore share one validator: wrong app marker, missing arrays, invalid records, or a newer schema are rejected before anything is written. The overwrite prompt lists counts and warns that it cannot be undone.
+- The local Gemini API key is kept when the backup omits it (the default export always omits it).
+
+### Known limitations
+
+- True background sync while the PWA is closed is not guaranteed on Android; sync runs while the app is open or on lifecycle events.
+- The Apps Script URL is the only access control; anyone with it can read or replace the file, and the JSON is not encrypted.
+- The night sheet lists pending habits but keeps the existing Stress + Weight fields; Energy/Focus are not duplicated there (they live in Body's `All Biometrics`).
+- Restore replaces everything; there is no per-store merge.
+- Editing the Apps Script requires redeploying a new version (the URL stays the same).
+
+### Manual verification on Android (Chrome, installed PWA)
+
+1. Open the PWA during the night window with 3–5 unfinished habits: the quick check-in appears with **Pending habits**, Stress, and Weight. Complete the list and both fields; the sheet closes by itself. Repeat and tap **Later**; it stays dismissed for the session.
+2. Keep the app open, change the device time into a different slot (or leave and return after the boundary): the sheet offers the new slot without a reload.
+3. **Settings → Data & export → Import Backup (JSON)**: pick a JSON backup, confirm the overwrite prompt, and verify habits, logs, and chats return and Today refreshes. Re-import a file exported without a key and confirm the key in Settings survives.
+4. Try an unrelated `.json` file: a clear validation error appears and nothing changes.
+5. **Settings → Google Drive Sync**: paste the `/exec` URL from `docs/APPS_SCRIPT.md`, Save, then **Sync Now**. The status goes `Syncing…` → `Synced`, and `habit_body_os_backup.json` appears in Drive.
+6. Airplane mode: change a habit; the status shows **Sync error** / offline while the habit change persists locally. Reconnect and tap **Sync Now**; it turns **Synced**.
+7. On a fresh install (or after clearing site data), restore the key, paste the URL, tap **Restore from Drive**, confirm, and verify the data and dates come back.

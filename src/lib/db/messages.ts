@@ -1,3 +1,4 @@
+import { notifyLocalDataChange } from '../sync/write-beacon';
 import { getDB } from './index';
 import { toPlain } from './plain';
 import type { Message, MessageStatus } from './types';
@@ -17,6 +18,7 @@ export async function getMessage(messageId: string): Promise<Message | undefined
 export async function saveMessage(message: Message): Promise<void> {
   const db = await getDB();
   await db.put('messages', toPlain(message));
+  notifyLocalDataChange();
 }
 
 export async function updateMessageStatus(
@@ -32,6 +34,7 @@ export async function updateMessageStatus(
     status,
     retryCount: retryCount ?? message.retryCount
   }));
+  notifyLocalDataChange();
 }
 
 /** Queued messages in FIFO order (used by the offline outbox). */
