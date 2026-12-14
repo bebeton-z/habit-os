@@ -33,6 +33,7 @@
     | 'stretch'
     | 'play'
     | 'pause'
+    | 'skip'
     | 'eye'
     | 'eyeOff'
     | 'timer'
@@ -77,6 +78,9 @@
     />
   {:else if name === 'play'}
     <path d="M8 5l11 7-11 7V5Z" />
+  {:else if name === 'skip'}
+    <path d="M5 5l9 7-9 7V5Z" />
+    <path d="M18 5v14" />
   {:else if name === 'pause'}
     <path d="M9 5v14M15 5v14" />
   {:else if name === 'eye'}

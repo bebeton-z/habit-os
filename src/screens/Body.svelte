@@ -16,6 +16,9 @@
     syncTodayFromTemplate,
     stepDayBlock,
     blockSetCountsFor,
+    skipItem,
+    undoSkipItem,
+    isItemSkipped,
     lastWeightBefore,
     createCustomExercise,
     setCatalogExerciseHidden,
@@ -118,19 +121,28 @@
   function blockCountLabel(blocks: RoutineBlock[]): string {
     const usable = blocks.filter((block) => block.items.length > 0);
     const done = usable.filter((block) =>
-      block.items.every((item) => block.checked?.[item.itemId])
+      block.items.every(
+        (item) => block.checked?.[item.itemId] === true || isItemSkipped(item.itemId)
+      )
     ).length;
     return `${done}/${usable.length}`;
   }
 
   function itemSetTotals(list: SessionItem[]): { done: number; total: number } {
-    return list.reduce(
-      (totals, item) => ({
-        done: totals.done + item.completedSets,
-        total: totals.total + item.targetSets
-      }),
-      { done: 0, total: 0 }
-    );
+    let done = 0;
+    let total = 0;
+    for (const item of list) {
+      // Skipped exercises leave the planned work for the day.
+      if (item.skipped) continue;
+      done += item.completedSets;
+      total += item.targetSets;
+    }
+    return { done, total };
+  }
+
+  function toggleSkipItem(itemId: string): void {
+    if (isItemSkipped(itemId)) undoSkipItem(itemId);
+    else skipItem(itemId);
   }
 
   function startSession(scope: SessionScope, itemId?: string): void {
@@ -325,6 +337,8 @@
             onStep={(blockId: string, delta: 1 | -1) =>
               stepDayBlock(section.key, blockId, delta)}
             setCounts={blockSetCountsFor}
+            onToggleSkip={toggleSkipItem}
+            isSkipped={isItemSkipped}
             onStartSession={(itemId) =>
               startSession(section.key === 'workout' ? 'workout' : 'stretches', itemId)}
             onCreateCustom={createCustomExercise}

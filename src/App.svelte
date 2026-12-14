@@ -1,6 +1,8 @@
 <script lang="ts">
   import Icon from './lib/components/Icon.svelte';
   import { appState, goTo, type Screen } from './lib/state/app.svelte';
+  import { sessionState } from './lib/state/session.svelte';
+  import { tabSwipe } from './lib/actions/tabSwipe';
   import Today from './screens/Today.svelte';
   import Body from './screens/Body.svelte';
   import Stats from './screens/Stats.svelte';
@@ -20,23 +22,60 @@
     { id: 'stats', label: 'Stats' },
     { id: 'chats', label: 'Chats' }
   ];
+
+  const TAB_ORDER: Screen[] = tabs.map((tab) => tab.id);
+
+  /** Direction of the last horizontal tab change (drives the slide-in). */
+  let direction = $state<'none' | 'forward' | 'back'>('none');
+
+  function moveTab(delta: 1 | -1): void {
+    const index = TAB_ORDER.indexOf(appState.screen);
+    if (index < 0) return;
+    const next = TAB_ORDER[index + delta];
+    if (!next) return;
+    direction = delta > 0 ? 'forward' : 'back';
+    goTo(next);
+  }
+
+  function selectTab(screen: Screen): void {
+    direction = 'none';
+    goTo(screen);
+  }
+
+  /** No swiping while a sheet or a session is open, or on Settings. */
+  function swipeBlocked(): boolean {
+    return sessionState.open || !TAB_ORDER.includes(appState.screen);
+  }
 </script>
 
-<div class="min-h-dvh bg-surface-0">
+<div
+  class="min-h-dvh overflow-x-clip bg-surface-0"
+  use:tabSwipe={{ onSwipe: moveTab, blocked: swipeBlocked }}
+>
   <main
     class="mx-auto w-full max-w-md px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-0"
   >
-    {#if appState.screen === 'today'}
-      <Today />
-    {:else if appState.screen === 'body'}
-      <Body />
-    {:else if appState.screen === 'stats'}
-      <Stats />
-    {:else if appState.screen === 'chats'}
-      <Chats />
-    {:else}
-      <Settings />
-    {/if}
+    {#key appState.screen}
+      <div
+        class="tab-pane {direction === 'back'
+          ? 'tab-pane-back'
+          : direction === 'forward'
+            ? 'tab-pane-forward'
+            : ''}"
+      >
+        {#if appState.screen === 'today'}
+          <Today />
+        {:else if appState.screen === 'body'}
+          <Body />
+        {:else if appState.screen === 'stats'}
+          <Stats />
+        {:else if appState.screen === 'chats'}
+          <Chats />
+        {:else}
+          <Settings />
+        {/if}
+      </div>
+    {/key}
   </main>
 
   <nav
@@ -52,7 +91,7 @@
             ? 'text-accent'
             : 'text-slate-400 active:text-slate-200'}"
           aria-current={appState.screen === tab.id ? 'page' : undefined}
-          onclick={() => goTo(tab.id)}
+          onclick={() => selectTab(tab.id)}
         >
           <Icon name={tab.id} size={22} />
           <span>{tab.label}</span>

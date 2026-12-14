@@ -128,6 +128,8 @@ export interface DailySetEntry {
   weightKg: number | null;
   firstLoggedAt: number | null;
   lastLoggedAt: number | null;
+  /** True when the user skipped this exercise for the day. */
+  skipped?: boolean;
   completionPct: number;
 }
 
@@ -170,6 +172,8 @@ export interface DailyLogBody {
   fixedStretches?: DailyFixedStretches;
   /** Sets completed per section for this date, independent of block checks. */
   setProgress?: RoutineSetProgress;
+  /** Exercises skipped for this date; they leave today's progress untouched. */
+  skippedItems?: string[];
   /** Freeform note, editable on any date. */
   note?: string;
 }

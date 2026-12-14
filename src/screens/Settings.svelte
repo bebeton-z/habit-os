@@ -574,7 +574,7 @@
         <span class="min-w-0">
           <span class="block text-sm font-medium text-slate-100">Sound</span>
           <span class="mt-0.5 block text-[11px] text-slate-400">
-            {feedbackState.sound ? 'Click and completion chord on' : 'Muted'}
+            {feedbackState.sound ? 'Click, chords, and session chimes on' : 'Muted'}
           </span>
         </span>
         <span

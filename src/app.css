@@ -248,6 +248,44 @@ input[type='range']::-webkit-slider-thumb {
   border-top: 1px solid var(--color-line);
 }
 
+/* Horizontal tab change: transform + opacity only, so the swipe stays at 60 fps. */
+.tab-pane {
+  animation-duration: 200ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: both;
+  will-change: transform, opacity;
+}
+
+.tab-pane-forward {
+  animation-name: tab-enter-forward;
+}
+
+.tab-pane-back {
+  animation-name: tab-enter-back;
+}
+
+@keyframes tab-enter-forward {
+  from {
+    opacity: 0;
+    transform: translate3d(22px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes tab-enter-back {
+  from {
+    opacity: 0;
+    transform: translate3d(-22px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 /* Respect the OS "remove animations" setting: transforms and opacity
    transitions collapse to instant so nothing moves for motion-sensitive users. */
 @media (prefers-reduced-motion: reduce) {

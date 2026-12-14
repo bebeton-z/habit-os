@@ -13,10 +13,17 @@ import type {
   CompletionWeight,
   CompletionWeights,
   DailyLog,
-  Habit
+  Habit,
+  RoutineBlock
 } from './db/types';
 import { habitTargetValue } from './habit-score';
-import { collectStretchBlocks, completedSets, totalSets } from './routine';
+import {
+  collectStretchBlocks,
+  completedSets,
+  skippedItemIds,
+  totalSetsSkipping
+} from './routine';
+import { itemCompletedSets } from './set-progress';
 
 export interface PriorityConfig {
   workout2x: boolean;
@@ -49,22 +56,37 @@ export function habitProgress(habit: Habit, value: boolean | number | undefined)
   return value === true ? 1 : 0;
 }
 
+/** Sets completed / planned for one section, skipped exercises excluded. */
+function sectionSetCounts(
+  log: DailyLog,
+  blocks: RoutineBlock[],
+  kind: 'workout' | 'stretches'
+): { done: number; total: number } {
+  const skipped = skippedItemIds(log);
+  let skippedDone = 0;
+  if (skipped.size > 0) {
+    for (const block of blocks) {
+      for (const item of block.items) {
+        if (skipped.has(item.itemId)) skippedDone += itemCompletedSets(log, block, item);
+      }
+    }
+  }
+
+  const total = totalSetsSkipping(blocks, skipped);
+  const stored = log.body.setProgress?.[kind];
+  const recorded = stored === undefined ? completedSets(blocks) : stored;
+  return { done: clampSets(recorded - skippedDone, total), total };
+}
+
 /** Sets completed / planned for a whole day's workout. */
 export function workoutSetCounts(log: DailyLog): { done: number; total: number } {
-  const blocks = log.body.routine?.workout ?? [];
-  const total = totalSets(blocks);
-  const stored = log.body.setProgress?.workout;
-  const done = stored === undefined ? completedSets(blocks) : stored;
-  return { done: clampSets(done, total), total };
+  return sectionSetCounts(log, log.body.routine?.workout ?? [], 'workout');
 }
 
 /** Sets completed / planned for every stretch block, fixed routines included. */
 export function stretchSetCounts(log: DailyLog): { done: number; total: number } {
   const blocks = collectStretchBlocks(log.body.routine, log.body.fixedStretches);
-  const total = totalSets(blocks);
-  const stored = log.body.setProgress?.stretches;
-  const done = stored === undefined ? completedSets(blocks) : stored;
-  return { done: clampSets(done, total), total };
+  return sectionSetCounts(log, blocks, 'stretches');
 }
 
 /** Fresh snapshot from the current habit/priority configuration (today). */

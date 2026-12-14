@@ -175,6 +175,19 @@ The roadmap's original M6 (15-second Night Check-in) was moved to **M6.5** by th
 
 *M6.85 note (2026-12-12): IndexedDB stays **v4**; new settings key `voiceStartEnabled`, new optional `SetLogEntry.exerciseId` / `actualReps`. Post-workout stretches belong to the Stretches scope so no stretch group is unreachable. The superset rest uses the longest rest configured in that block. Web Speech recognition needs Chrome and a network connection; it is optional and never on the critical path.*
 
+### M6.95 — Module 3: tab swipe navigation, completion chime, individual exercise skip (2026-12-13, user-requested)
+
+- [x] Horizontal swipe on the main shell moves `Today ↔ Body ↔ Stats ↔ Chats` with a subtle direction-aware `transform`/`opacity` slide.
+- [x] Swipes are ignored during vertical scrolling, in text inputs and sliders, inside horizontally scrollable children (heatmap, chat chips), while a sheet or the session overlay is open, and on Settings.
+- [x] New synthesized completion chime: a rising arpeggio when one exercise reaches all target sets, a four-note fanfare when the session is complete; both respect the Sound toggle.
+- [x] Session overlay gains a Sound switch (Settings `⚙️` toggle unchanged, on by default); audio still unlocks on the first user gesture.
+- [x] `Skip Exercise` on Body exercise cards and inside the session timer; `Undo Skip` restores the exercise.
+- [x] Skipped exercises are stored per date, saved to IndexedDB, and the session timer advances to the next pending exercise.
+- [x] Skipped exercises leave the day's completion math (done and total) so the ring, cards, and heatmap stay honest.
+- [x] `svelte-check` 0 errors / 0 warnings, `npm run build` passes.
+
+*M6.95 note (2026-12-13): IndexedDB stays **v4**, no migration. `dailyLogs[date].body.skippedItems` (string array) and `DailySetEntry.skipped` are optional and created lazily. Only `Today`, `Body`, `Stats`, and `Chats` are swipe destinations; `Settings` opens from the header gear and never participates in the gesture.*
+
 ---
 
 ## Phase B — Safety net

@@ -96,8 +96,7 @@ export function playClick(intensity = 1): void {
 }
 
 /** Short two-tone chime used by the session timer at 0:00. */
-export function playChime(): void {
-  if (!isSoundEnabled()) return;
+export function playChime(): void {  if (!isSoundEnabled()) return;
 
   try {
     const ctx = getContext();
@@ -153,3 +152,64 @@ export function playCompletionChord(): void {
     // Feedback is non-critical.
   }
 }
+
+/** Soft rising arpeggio when one exercise reaches all of its target sets. */
+export function playExerciseComplete(): void {
+  if (!isSoundEnabled()) return;
+
+  try {
+    const ctx = getContext();
+    if (!ctx) return;
+
+    const notes = [587.33, 739.99, 880]; // D5, F#5, A5
+    for (const [index, frequency] of notes.entries()) {
+      const start = ctx.currentTime + index * 0.1;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(frequency, start);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.085, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.45);
+
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.5);
+    }
+  } catch {
+    // Feedback is non-critical.
+  }
+}
+
+/** Four-note fanfare when every exercise in a session is complete or skipped. */
+export function playSessionComplete(): void {
+  if (!isSoundEnabled()) return;
+
+  try {
+    const ctx = getContext();
+    if (!ctx) return;
+
+    const notes = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
+    for (const [index, frequency] of notes.entries()) {
+      const start = ctx.currentTime + index * 0.12;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(frequency, start);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.09, start + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + (index === notes.length - 1 ? 1 : 0.55));
+
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + (index === notes.length - 1 ? 1.05 : 0.6));
+    }
+  } catch {
+    // Feedback is non-critical.
+  }
+}
+

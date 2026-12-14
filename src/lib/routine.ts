@@ -152,6 +152,23 @@ export function totalSets(blocks: RoutineBlock[]): number {
   return total;
 }
 
+/** Item ids the user skipped for one date. */
+export function skippedItemIds(log: DailyLog): Set<string> {
+  return new Set(log.body.skippedItems ?? []);
+}
+
+/** Total planned sets across a block list, ignoring skipped exercises. */
+export function totalSetsSkipping(blocks: RoutineBlock[], skipped: Set<string>): number {
+  let total = 0;
+  for (const block of blocks) {
+    for (const item of block.items) {
+      if (skipped.has(item.itemId)) continue;
+      total += Math.max(1, Math.round(item.sets || 1));
+    }
+  }
+  return total;
+}
+
 /** Sets inside blocks that are fully checked off (block check-off is atomic). */
 export function completedSets(blocks: RoutineBlock[]): number {
   let done = 0;

@@ -22,6 +22,8 @@
     onStep,
     setCounts,
     onStartSession,
+    onToggleSkip,
+    isSkipped,
     onCreateCustom,
     showHeader = true,
     emptyHint = 'No exercises yet.'
@@ -38,9 +40,21 @@
     /** Completed / planned sets for a block, shown on the main button. */
     setCounts?: (block: RoutineBlock) => { done: number; total: number };
     onStartSession?: (itemId: string) => void;
+    /** Skips / un-skips one exercise for the selected day. */
+    onToggleSkip?: (itemId: string) => void;
+    /** Current skipped state of one exercise, for this date. */
+    isSkipped?: (itemId: string) => boolean;
     onCreateCustom: (draft: CustomExerciseDraft) => Promise<Exercise>;
     emptyHint?: string;
   } = $props();
+
+  function itemSkipped(itemId: string): boolean {
+    return isSkipped?.(itemId) === true;
+  }
+
+  function blockSkipped(block: RoutineBlock): boolean {
+    return block.items.length === 1 && itemSkipped(block.items[0]?.itemId ?? '');
+  }
 
   let pickerOpen = $state(false);
   let pickerMode = $state<'single' | 'superset'>('single');
@@ -175,10 +189,13 @@
         {@const complete = isBlockComplete(block)}
         {@const expanded = expandedBlockId === block.blockId}
         {@const progress = setCounts ? setCounts(block) : { done: 0, total: 0 }}
+        {@const skipped = blockSkipped(block)}
         <li
           class="overflow-hidden rounded-2xl border transition-colors {complete
             ? 'border-accent/40 bg-accent/10'
-            : 'border-white/5 bg-surface-1'}"
+            : skipped
+              ? 'border-white/5 bg-surface-1/70'
+              : 'border-white/5 bg-surface-1'}"
         >
           <div class="flex items-center gap-2 p-2.5">
             {#if showChecks}
@@ -219,12 +236,23 @@
 
             <div class="min-w-0 flex-1">
               <p class="flex items-center gap-1.5">
-                <span class="truncate text-sm font-medium text-slate-100">{blockName(block)}</span>
+                <span
+                  class="truncate text-sm font-medium {skipped
+                    ? 'text-slate-400 line-through'
+                    : 'text-slate-100'}">{blockName(block)}</span
+                >
                 {#if block.kind === 'superset'}
                   <span
                     class="shrink-0 rounded bg-amber-400/15 px-1 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-300"
                   >
                     Superset
+                  </span>
+                {/if}
+                {#if skipped}
+                  <span
+                    class="shrink-0 rounded bg-white/10 px-1 py-0.5 text-[9px] font-bold uppercase tracking-wide text-slate-400"
+                  >
+                    Skipped
                   </span>
                 {/if}
               </p>
@@ -241,6 +269,19 @@
                 onclick={() => onStartSession?.(block.items[0]!.itemId)}
               >
                 <Icon name="play" size={16} />
+              </button>
+            {/if}
+
+            {#if onToggleSkip && block.items.length === 1 && block.items[0]}
+              <button
+                type="button"
+                class="flex h-11 shrink-0 items-center justify-center rounded-xl border px-2 text-[11px] font-semibold transition-transform active:scale-90 {skipped
+                  ? 'border-white/10 bg-surface-2 text-slate-300'
+                  : 'border-white/10 bg-surface-1 text-slate-400'}"
+                aria-label={`${skipped ? 'Undo Skip' : 'Skip Exercise'}: ${blockName(block)}`}
+                onclick={() => onToggleSkip?.(block.items[0]!.itemId)}
+              >
+                <Icon name={skipped ? 'restore' : 'skip'} size={15} />
               </button>
             {/if}
 
@@ -290,9 +331,23 @@
               {#each block.items as item (item.itemId)}
                 <div class="mt-2 rounded-xl bg-surface-2/60 p-2">
                   <div class="flex items-center justify-between gap-2">
-                    <p class="min-w-0 flex-1 truncate text-xs font-medium text-slate-200">
+                    <p
+                      class="min-w-0 flex-1 truncate text-xs font-medium {itemSkipped(item.itemId)
+                        ? 'text-slate-500 line-through'
+                        : 'text-slate-200'}"
+                    >
                       {item.name}
                     </p>
+                    {#if onToggleSkip}
+                      <button
+                        type="button"
+                        class="flex h-11 shrink-0 items-center rounded-lg px-2 text-[11px] font-medium text-slate-300 transition-transform active:scale-95"
+                        aria-label={`${itemSkipped(item.itemId) ? 'Undo Skip' : 'Skip Exercise'}: ${item.name}`}
+                        onclick={() => onToggleSkip?.(item.itemId)}
+                      >
+                        {itemSkipped(item.itemId) ? 'Undo Skip' : 'Skip'}
+                      </button>
+                    {/if}
                     <button
                       type="button"
                       class="flex h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-medium text-rose-300 transition-transform active:scale-95"

@@ -13,7 +13,8 @@ import {
   completedSets,
   itemMode,
   routineSources,
-  totalSets,
+  skippedItemIds,
+  totalSetsSkipping,
   type RoutineSource
 } from './routine';
 
@@ -108,7 +109,7 @@ function sectionBlocks(log: DailyLog, kind: 'workout' | 'stretches'): RoutineBlo
 /** Moves the section counter by `delta`, clamped to the planned total. */
 function bumpProgress(log: DailyLog, kind: 'workout' | 'stretches', delta: number): void {
   const blocks = sectionBlocks(log, kind);
-  const total = totalSets(blocks);
+  const total = totalSetsSkipping(blocks, skippedItemIds(log));
   const current = log.body.setProgress?.[kind] ?? completedSets(blocks);
   const next = clampSets(current + delta, total);
   const base = log.body.setProgress ?? {
@@ -191,18 +192,22 @@ export function stepBlockSets(
   actualDurationSec: number | null = null
 ): SetStepResult {
   if (block.items.length === 0) return NO_CHANGE;
+  const skipped = skippedItemIds(log);
 
   if (delta === 1) {
     const pending = block.items.find(
-      (item) => itemCompletedSets(log, block, item) < targetSetsOf(item)
+      (item) =>
+        !skipped.has(item.itemId) && itemCompletedSets(log, block, item) < targetSetsOf(item)
     );
     if (pending) return applyStep(log, source, block, pending, 1, actualDurationSec);
 
     // Wrap: tapping a fully completed block resets it to 0/N.
-    const total = block.items.reduce((sum, item) => sum + targetSetsOf(item), 0);
+    let total = 0;
     block.checked ??= {};
     log.setEntries ??= {};
     for (const item of block.items) {
+      if (skipped.has(item.itemId)) continue;
+      total += targetSetsOf(item);
       block.checked[item.itemId] = false;
       log.setEntries[item.itemId] = buildSetEntry(
         log,
@@ -226,6 +231,7 @@ export function stepBlockSets(
 
   for (let index = block.items.length - 1; index >= 0; index -= 1) {
     const item = block.items[index]!;
+    if (skipped.has(item.itemId)) continue;
     if (itemCompletedSets(log, block, item) > 0) {
       return applyStep(log, source, block, item, -1, null);
     }
@@ -270,12 +276,14 @@ export function stepSectionSets(
   actualDurationSec: number | null = null
 ): SetStepResult {
   const sources = routineSources(log).filter((source) => source.section === kind);
+  const skipped = skippedItemIds(log);
 
   if (delta === 1) {
     for (const source of sources) {
       for (const block of source.blocks) {
         const pending = block.items.find(
-          (item) => itemCompletedSets(log, block, item) < targetSetsOf(item)
+          (item) =>
+            !skipped.has(item.itemId) && itemCompletedSets(log, block, item) < targetSetsOf(item)
         );
         if (pending) return applyStep(log, source, block, pending, 1, actualDurationSec);
       }
@@ -287,6 +295,7 @@ export function stepSectionSets(
     for (const block of [...source.blocks].reverse()) {
       for (let index = block.items.length - 1; index >= 0; index -= 1) {
         const item = block.items[index]!;
+        if (skipped.has(item.itemId)) continue;
         if (itemCompletedSets(log, block, item) > 0) {
           return applyStep(log, source, block, item, -1, null);
         }

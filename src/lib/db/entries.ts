@@ -84,7 +84,9 @@ export function syncSetEntries(log: DailyLog): void {
         const completedSets = checked
           ? targetSets
           : clamp(existing?.completedSets ?? 0, 0, targetSets);
-        next[item.itemId] = buildSetEntry(log, source, block, item, completedSets, existing);
+        const entry = buildSetEntry(log, source, block, item, completedSets, existing);
+        entry.skipped = log.body.skippedItems?.includes(item.itemId) === true;
+        next[item.itemId] = entry;
       }
     }
   }

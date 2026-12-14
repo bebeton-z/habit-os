@@ -667,3 +667,67 @@ and the full-screen overlay gains an optional hands-free Voice Start switch.
 4. In the overlay, turn **Voice Start** on and grant the microphone permission. Say "start", then "done"; confirm the set starts and finishes. During rest, say "next" and confirm the next set starts.
 5. Deny the microphone permission: the overlay shows the permission message and tap controls keep working. On a browser without the API, the switch is disabled and explains why.
 6. Airplane mode: the tap-based workout/stretch sessions, supersets, and logging still work; Voice Start reports that it needs a network connection.
+
+---
+
+## Module 3 — tab swipe, completion chime, individual exercise skip (2026-12-13)
+
+**Scope:** user-requested upgrade between M7 and M8. The main tabs are swipeable, the session
+timer can skip single exercises, and finishing an exercise or a whole session now plays a
+dedicated chime.
+
+### New files
+
+| File | Purpose |
+|---|---|
+| `src/lib/actions/tabSwipe.ts` | Horizontal swipe action with vertical-scroll, field, slider, horizontal-scroller, and overlay guards. |
+
+### Modified files
+
+| File | Change |
+|---|---|
+| `src/App.svelte` | `use:tabSwipe` on the shell, direction-aware keyed screen wrapper, nav taps reset the animation direction. |
+| `src/app.css` | `.tab-pane` slide-in keyframes using `transform`/`opacity` only. |
+| `src/lib/feedback/audio.ts` | `playExerciseComplete()` arpeggio and `playSessionComplete()` fanfare. |
+| `src/lib/db/types.ts` | `DailyLogBody.skippedItems?: string[]`, `DailySetEntry.skipped?`. |
+| `src/lib/routine.ts` | `skippedItemIds`, `totalSetsSkipping`. |
+| `src/lib/set-progress.ts` | Progress clamp uses the skip-aware section total. |
+| `src/lib/completion.ts` | Workout/stretch set counts exclude skipped exercises and their logged sets. |
+| `src/lib/db/entries.ts` | Granular set entries record `skipped`. |
+| `src/lib/state/body.svelte.ts` | `SessionItem.skipped`, `skipItem` / `undoSkipItem` / `isItemSkipped`, exercise/session chimes, skip-aware `nextSessionItem`. |
+| `src/lib/components/SessionTimer.svelte` | `Skip Exercise` / `Undo Skip`, skipped state, inline Sound switch, skip-aware selector and superscript navigation. |
+| `src/lib/components/RoutineSection.svelte` | Per-exercise Skip / Undo Skip on Body cards and inside expanded items, `Skipped` badge and styling, new `onToggleSkip` / `isSkipped` props. |
+| `src/lib/components/Icon.svelte` | Hand-written `skip` icon. |
+| `src/screens/Body.svelte` | Wires skip handlers, skip-aware set totals and block counters. |
+| `src/screens/Settings.svelte` | Sound copy mentions session chimes. |
+
+### Data / schema
+
+- IndexedDB stays **v4**. No migration, no store or index change.
+- New optional fields: `dailyLogs[date].body.skippedItems` (array of item ids) and `DailySetEntry.skipped`.
+
+### Behavior notes
+
+- Swiping left moves forward (`Today → Body → Stats → Chats`), right moves back. Settings is never a swipe destination.
+- A skipped exercise adds nothing to the day's completion (neither done sets nor planned sets). Its logged sets are preserved, so Undo Skip restores the exact previous state.
+- The session timer moves to the next pending exercise after a skip; skipped items are marked `Skipped` in the selector and can be un-skipped from inside the overlay.
+- Exercise completion plays a 3-note arpeggio; finishing the whole workout or stretch session plays a 4-note fanfare. Both obey the Sound toggle (on by default).
+
+### Known limitations
+
+- Skipping a superset exercise is available in the expanded item list on Body, not as a separate button on the collapsed superset card.
+- Audio is silent until the first tap of a session (Chrome autoplay policy, unchanged from M5).
+- The tab slide is a short fade/slide, not a 1:1 finger-follow drag; the gesture itself has no live preview.
+- Chime volume follows the device media volume; there is no separate alarm level.
+
+### Manual verification on Android (Chrome, installed PWA)
+
+1. On Today, swipe left once per gesture: Body, Stats, Chats appear with a subtle directional slide. Swipe right to return. Confirm the bottom nav also selects the same screens.
+2. Scroll Today vertically with a diagonal drag: the tab must not change. Open Body's heatmap and swipe across it: the grid scrolls, the tab stays.
+3. Open a habit sheet, the Week drawer, or a session overlay and swipe: nothing navigates. Open Settings from the gear: swipe does nothing.
+4. Add a 2-set workout exercise on Body, open the session, and finish both sets: a short rising chime plays when the exercise completes and the fanfare plays when the whole session is done.
+5. In the session overlay, set **Completion chime** to Off: finishing sets is silent. Turn it back on (or use Settings → Feedback → Sound) and confirm sound returns.
+6. Tap **Skip Exercise** on an exercise card in Body: it shows `Skipped`, the day's set totals and ring drop that exercise's contribution. Tap **Undo Skip** and the totals return.
+7. Inside the session timer, tap **Skip Exercise**: the timer resets and selects the next pending exercise; `Undo Skip` reverses it. Reload the PWA and confirm the skipped state persists for that date.
+8. Airplane mode: steps 1–3 and 6–7 work fully offline; only the sound depends on device audio.
+

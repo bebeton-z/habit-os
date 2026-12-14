@@ -23,7 +23,7 @@ import type {
 } from '../db/types';
 import type { Exercise, ExerciseCategory } from '../data/exercises';
 import { todayKey, weekdayOfKey } from '../date';
-import { playClick } from '../feedback/audio';
+import { playClick, playExerciseComplete, playSessionComplete } from '../feedback/audio';
 import { pulse } from '../feedback/haptics';
 import { computeCompletion, rescoreCompletion } from '../completion';
 import {
@@ -36,13 +36,21 @@ import {
   itemMode,
   routineSources,
   sectionHasChecked,
+  skippedItemIds,
   templateBlocks,
-  totalSets
+  totalSets,
+  totalSetsSkipping
 } from '../routine';
 import { setExerciseHidden } from './catalog.svelte';
 import { priorityState } from './priorities.svelte';
 import { clampDateKey, selectedDate, setSelectedDate } from './selectedDate.svelte';
-import { blockSetCounts, stepBlockSets, stepItemSets } from '../set-progress';
+import {
+  blockSetCounts,
+  itemCompletedSets,
+  locateSessionItem,
+  stepBlockSets,
+  stepItemSets
+} from '../set-progress';
 
 export type FixedStretchKey = 'wakeUp' | 'bedtime';
 
@@ -125,6 +133,8 @@ export interface SessionItem {
   durationSec: number | null;
   restSec: number;
   weightKg: number | null;
+  /** Skipped for today: it no longer counts toward completion. */
+  skipped: boolean;
 }
 
 const SECTION_LABELS: Record<RoutineSectionKey, string> = {
@@ -304,6 +314,7 @@ export function stepDayBlock(
   playClick();
   pulse();
   persistLog();
+  if (result.itemId) announceItemProgress(result.itemId);
 }
 
 /** Completed / planned sets for a block, used by the step button label. */
@@ -404,7 +415,8 @@ export function sessionItems(scope: SessionScope): SessionItem[] {
           reps: mode === 'reps' ? Math.max(1, Math.round(item.reps ?? 0)) : null,
           durationSec: mode === 'time' ? Math.max(1, Math.round(item.durationSec ?? 0)) : null,
           restSec,
-          weightKg: typeof item.weightKg === 'number' ? item.weightKg : null
+          weightKg: typeof item.weightKg === 'number' ? item.weightKg : null,
+          skipped: log.body.skippedItems?.includes(item.itemId) === true
         });
       }
     }
@@ -413,9 +425,13 @@ export function sessionItems(scope: SessionScope): SessionItem[] {
   return items;
 }
 
-/** First scheduled exercise of a scope that still has sets left. */
+/** First scheduled exercise of a scope that still has sets left, skipping skipped ones. */
 export function nextSessionItem(scope: SessionScope): SessionItem | null {
-  return sessionItems(scope).find((item) => item.completedSets < item.targetSets) ?? null;
+  return (
+    sessionItems(scope).find(
+      (item) => !item.skipped && item.completedSets < item.targetSets
+    ) ?? null
+  );
 }
 
 /** Logs exactly one completed set for an exercise; returns false when done. */
@@ -425,6 +441,7 @@ export function completeSessionSet(
 ): boolean {
   const log = bodyState.log;
   if (!log) return false;
+  if (log.body.skippedItems?.includes(itemId)) return false;
 
   const result = stepItemSets(log, itemId, 1, actualDurationSec);
   if (!result.changed) return false;
@@ -432,6 +449,7 @@ export function completeSessionSet(
   playClick();
   pulse();
   persistLog();
+  announceItemProgress(itemId);
   return true;
 }
 
@@ -439,6 +457,7 @@ export function completeSessionSet(
 export function undoSessionSet(itemId: string): boolean {
   const log = bodyState.log;
   if (!log) return false;
+  if (log.body.skippedItems?.includes(itemId)) return false;
 
   const result = stepItemSets(log, itemId, -1, null);
   if (!result.changed) return false;
@@ -447,6 +466,93 @@ export function undoSessionSet(itemId: string): boolean {
   pulse();
   persistLog();
   return true;
+}
+
+/** True when an exercise is skipped for the selected date. */
+export function isItemSkipped(itemId: string): boolean {
+  return bodyState.log?.body.skippedItems?.includes(itemId) === true;
+}
+
+/** Section blocks for one routine section, used when skipping. */
+function sectionBlocksFor(log: DailyLog, section: 'workout' | 'stretches'): RoutineBlock[] {
+  if (section === 'workout') return log.body.routine?.workout ?? [];
+  return collectStretchBlocks(log.body.routine, log.body.fixedStretches);
+}
+
+/** Completed sets of one exercise without touching its stored history. */
+function loggedSetsOf(log: DailyLog, itemId: string): number {
+  const located = locateSessionItem(log, itemId);
+  if (!located) return 0;
+  return itemCompletedSets(log, located.block, located.item);
+}
+
+/** Skips one exercise for the date; its sets stop counting, logs are preserved. */
+export function skipItem(itemId: string): void {
+  const log = bodyState.log;
+  if (!log) return;
+  const current = log.body.skippedItems ?? [];
+  if (current.includes(itemId)) return;
+
+  const located = locateSessionItem(log, itemId);
+  log.body.skippedItems = [...current, itemId];
+
+  if (located && log.body.setProgress) {
+    const done = loggedSetsOf(log, itemId);
+    const key = located.source.section;
+    log.body.setProgress[key] = Math.max(0, log.body.setProgress[key] - done);
+  }
+
+  playClick();
+  pulse();
+  persistLog();
+}
+
+/** Undo Skip: the exercise returns to the plan with its logged sets intact. */
+export function undoSkipItem(itemId: string): void {
+  const log = bodyState.log;
+  if (!log) return;
+  const current = log.body.skippedItems ?? [];
+  if (!current.includes(itemId)) return;
+
+  const located = locateSessionItem(log, itemId);
+  log.body.skippedItems = current.filter((entry) => entry !== itemId);
+
+  if (located && log.body.setProgress) {
+    const key = located.source.section;
+    const total = totalSetsSkipping(sectionBlocksFor(log, key), skippedItemIds(log));
+    log.body.setProgress[key] = Math.min(
+      total,
+      log.body.setProgress[key] + loggedSetsOf(log, itemId)
+    );
+  }
+
+  playClick();
+  pulse();
+  persistLog();
+}
+
+/** Sound + haptics once an exercise or a whole session is finished. */
+function announceItemProgress(itemId: string): void {
+  const log = bodyState.log;
+  if (!log) return;
+  const located = locateSessionItem(log, itemId);
+  if (!located) return;
+
+  const scope: SessionScope = located.source.section === 'workout' ? 'workout' : 'stretches';
+  const items = sessionItems(scope);
+  if (items.length === 0) return;
+
+  if (items.every((item) => item.skipped || item.completedSets >= item.targetSets)) {
+    playSessionComplete();
+    pulse([14, 60, 14, 60, 24]);
+    return;
+  }
+
+  const finished = items.find((item) => item.itemId === itemId);
+  if (finished && finished.completedSets >= finished.targetSets) {
+    playExerciseComplete();
+    pulse([14, 40, 14]);
+  }
 }
 
 /** Average measured seconds per set for an exercise across stored days. */
