@@ -50,7 +50,12 @@ export interface SetLogEntry {
   setNumber: number;
   /** Item this set belongs to (needed for superset blocks and Undo). */
   itemId: string;
+  /** Catalog link, kept per set so superset entries stay independently traceable. */
+  exerciseId?: string;
+  /** Prescribed reps for the set (`null` for timed work). */
   reps: number | null;
+  /** Reps actually performed; `null` for timed work. */
+  actualReps?: number | null;
   targetDurationSec: number | null;
   /** Measured seconds (timer) or `null` when logged without a stopwatch. */
   actualDurationSec: number | null;

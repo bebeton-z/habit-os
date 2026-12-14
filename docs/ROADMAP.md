@@ -163,6 +163,18 @@ The roadmap's original M6 (15-second Night Check-in) was moved to **M6.5** by th
 
 *M6.75 note (2026-12-12): schema stays **v4**; new settings keys `themeMode` and `nightReminderEnabled` live in the existing `settings` store, all lazy, no migration. The reminder is a page-side scheduler (30 s tick + `visibilitychange`) that shows the notification through the service worker; Android can delay or skip it while the PWA is fully closed, so it never claims background-alarm reliability. Opening a past day clones that weekday's routine into a day log once (same behavior as today); the day's completion is only rewritten when it is edited, via `rescoreCompletion`.*
 
+### M6.85 — Module 2: split workout/stretch sessions, superset rounds, voice set trigger (2026-12-12, user-requested)
+
+- [x] Separate **Start Workout** and **Start Stretches** entries on Body; each opens its own full-screen selector and timer.
+- [x] Workout sessions list and run `workout` blocks only; stretch sessions list and run `wakeUp`, `postWorkout`, and `bedtime` only. No group ever crosses scopes.
+- [x] Supersets execute as one round: finishing Exercise A moves straight to Exercise B with zero rest, and a single rest countdown starts only after the whole round ends.
+- [x] Per-exercise set logging stays independent inside a superset: each `setLogs` entry carries its own `itemId`, `exerciseId`, `actualReps` or `actualDurationSec`, and `weightKg`.
+- [x] Optional **Voice Start** switch inside the session overlay (Web Speech API), persisted locally; `start`, `go`, `next`, and `done` start or finish the active set and advance rest.
+- [x] Unsupported browsers get a disabled switch with an explicit explanation; microphone and network failures surface as one-line messages.
+- [x] `svelte-check` 0 errors, `npm run build` passes.
+
+*M6.85 note (2026-12-12): IndexedDB stays **v4**; new settings key `voiceStartEnabled`, new optional `SetLogEntry.exerciseId` / `actualReps`. Post-workout stretches belong to the Stretches scope so no stretch group is unreachable. The superset rest uses the longest rest configured in that block. Web Speech recognition needs Chrome and a network connection; it is optional and never on the critical path.*
+
 ---
 
 ## Phase B — Safety net

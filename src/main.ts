@@ -10,6 +10,7 @@ import { loadProfile } from './lib/state/profile.svelte';
 import { loadPriorities } from './lib/state/priorities.svelte';
 import { loadTheme } from './lib/state/theme.svelte';
 import { loadNightReminder } from './lib/state/reminder.svelte';
+import { loadVoicePrefs } from './lib/state/voice.svelte';
 
 const target = document.getElementById('app');
 if (!target) {
@@ -28,6 +29,7 @@ void loadProfile();
 void loadPriorities();
 void loadDriveSyncSettings().then(() => resumeDriveSync());
 void loadNightReminder();
+void loadVoicePrefs();
 
 // The Drive worker only listens for local writes and lifecycle events; it never
 // blocks boot or a user action.

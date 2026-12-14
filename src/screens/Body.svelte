@@ -23,7 +23,9 @@
     sessionItems,
     nextSessionItem,
     historicalSetSeconds,
-    type RoutineSectionKey
+    type RoutineSectionKey,
+    type SessionItem,
+    type SessionScope
   } from '../lib/state/body.svelte';
   import { loadCatalogState } from '../lib/state/catalog.svelte';
   import { selectToday } from '../lib/state/selectedDate.svelte';
@@ -32,7 +34,7 @@
   import { playClick } from '../lib/feedback/audio';
   import { pulse } from '../lib/feedback/haptics';
   import { todayKey, formatHeaderDateKey, formatWeekdayDateKey } from '../lib/date';
-  import { stretchSetCounts, workoutSetCounts } from '../lib/completion';
+  import { stretchSetCounts } from '../lib/completion';
   import { estimateBlocksSeconds, formatEstimate } from '../lib/estimate';
   import type { RoutineBlock, Weekday } from '../lib/db/types';
 
@@ -60,18 +62,15 @@
   const showCheckin = $derived(isToday && checkinWindow.slot !== null);
   const routine = $derived(bodyState.log?.body.routine);
   const lastWeight = $derived(lastWeightBefore(bodyState.dateKey));
-  const items = $derived(sessionItems());
-  const nextItem = $derived(nextSessionItem());
-  const workoutSets = $derived(
-    bodyState.log ? workoutSetCounts(bodyState.log) : { done: 0, total: 0 }
-  );
+  const workoutItems = $derived(sessionItems('workout'));
+  const stretchItems = $derived(sessionItems('stretches'));
+  const workoutNext = $derived(nextSessionItem('workout'));
+  const stretchNext = $derived(nextSessionItem('stretches'));
+  const workoutSessionSets = $derived(itemSetTotals(workoutItems));
+  const stretchSessionSets = $derived(itemSetTotals(stretchItems));
   const stretchSets = $derived(
     bodyState.log ? stretchSetCounts(bodyState.log) : { done: 0, total: 0 }
   );
-  const allSets = $derived({
-    done: workoutSets.done + stretchSets.done,
-    total: workoutSets.total + stretchSets.total
-  });
   const workoutEstimate = $derived(
     formatEstimate(estimateBlocksSeconds(blocksFor('workout'), historicalSetSeconds))
   );
@@ -124,8 +123,18 @@
     return `${done}/${usable.length}`;
   }
 
-  function startSession(itemId?: string): void {
-    openSession(itemId ?? nextItem?.itemId ?? null);
+  function itemSetTotals(list: SessionItem[]): { done: number; total: number } {
+    return list.reduce(
+      (totals, item) => ({
+        done: totals.done + item.completedSets,
+        total: totals.total + item.targetSets
+      }),
+      { done: 0, total: 0 }
+    );
+  }
+
+  function startSession(scope: SessionScope, itemId?: string): void {
+    openSession(scope, itemId ?? nextSessionItem(scope)?.itemId ?? null);
   }
 
   function handlePlanUpdate(
@@ -224,30 +233,54 @@
       />
     {/if}
 
-    <button
-      type="button"
-      class="flex min-h-16 w-full items-center gap-3 rounded-2xl border border-accent/30 bg-accent/10 px-4 text-left transition-transform active:scale-[0.99]"
-      onclick={() => startSession()}
-    >
-      <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent text-slate-950">
-        <Icon name="play" size={20} />
-      </span>
-      <span class="min-w-0 flex-1">
-        <span class="block text-sm font-semibold text-emerald-100">Start Session</span>
-        <span class="mt-0.5 block truncate text-[11px] text-emerald-200/70">
-          {#if items.length === 0}
+    <div class="grid grid-cols-2 gap-2">
+      <button
+        type="button"
+        class="flex min-h-16 flex-col justify-center rounded-2xl border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-left transition-transform active:scale-[0.98]"
+        aria-label="Start workout session"
+        onclick={() => startSession('workout')}
+      >
+        <span class="flex items-center gap-1.5 text-xs font-semibold text-amber-100">
+          <Icon name="dumbbell" size={15} />
+          Start Workout
+        </span>
+        <span class="mt-1 block truncate text-[11px] text-amber-200/70">
+          {#if workoutItems.length === 0}
             No exercises scheduled
-          {:else if nextItem}
-            Next: {nextItem.name} · set {nextItem.completedSets + 1} of {nextItem.targetSets}
+          {:else if workoutNext}
+            Next: {workoutNext.name}
           {:else}
-            All exercises complete · {allSets.done}/{allSets.total} sets
+            All sets complete
           {/if}
         </span>
-      </span>
-      <span class="shrink-0 text-[11px] tabular-nums text-emerald-200/70">
-        {allSets.done}/{allSets.total}
-      </span>
-    </button>
+        <span class="mt-0.5 text-[11px] tabular-nums text-amber-200/70">
+          {workoutSessionSets.done}/{workoutSessionSets.total} sets
+        </span>
+      </button>
+      <button
+        type="button"
+        class="flex min-h-16 flex-col justify-center rounded-2xl border border-sky-400/25 bg-sky-400/10 px-3 py-2 text-left transition-transform active:scale-[0.98]"
+        aria-label="Start daily stretches session"
+        onclick={() => startSession('stretches')}
+      >
+        <span class="flex items-center gap-1.5 text-xs font-semibold text-sky-100">
+          <Icon name="stretch" size={15} />
+          Start Stretches
+        </span>
+        <span class="mt-1 block truncate text-[11px] text-sky-200/70">
+          {#if stretchItems.length === 0}
+            No stretches scheduled
+          {:else if stretchNext}
+            Next: {stretchNext.name}
+          {:else}
+            All sets complete
+          {/if}
+        </span>
+        <span class="mt-0.5 text-[11px] tabular-nums text-sky-200/70">
+          {stretchSessionSets.done}/{stretchSessionSets.total} sets
+        </span>
+      </button>
+    </div>
 
     <BiometricsPanel
       log={dayLog}
@@ -292,7 +325,8 @@
             onStep={(blockId: string, delta: 1 | -1) =>
               stepDayBlock(section.key, blockId, delta)}
             setCounts={blockSetCountsFor}
-            onStartSession={(itemId) => startSession(itemId)}
+            onStartSession={(itemId) =>
+              startSession(section.key === 'workout' ? 'workout' : 'stretches', itemId)}
             onCreateCustom={createCustomExercise}
             emptyHint={section.hint}
           />

@@ -49,6 +49,18 @@ export type FixedStretchKey = 'wakeUp' | 'bedtime';
 /** Workout, the weekly post-workout stretches, and the two daily fixed routines. */
 export type RoutineSectionKey = 'workout' | 'wakeUp' | 'postWorkout' | 'bedtime';
 
+/**
+ * A session runs exactly one scope: workout exercises only, or stretch
+ * sessions only. The two are never mixed in one selector or timer.
+ */
+export type SessionScope = 'workout' | 'stretches';
+
+/** Sections owned by each session scope, in day order. */
+const SCOPE_SECTIONS: Record<SessionScope, readonly RoutineSectionKey[]> = {
+  workout: ['workout'],
+  stretches: ['wakeUp', 'postWorkout', 'bedtime']
+};
+
 /** Section order used by the day view and the session picker. */
 export const ROUTINE_SECTION_ORDER: readonly RoutineSectionKey[] = [
   'workout',
@@ -97,6 +109,12 @@ export interface CustomExerciseDraft {
 export interface SessionItem {
   itemId: string;
   blockId: string;
+  kind: 'single' | 'superset';
+  /** Ordered item ids of the owning block (superset rotation). */
+  blockItemIds: string[];
+  /** Rest that starts after the whole superset round, or the item's own rest. */
+  blockRestSec: number;
+  scope: SessionScope;
   section: RoutineSectionKey;
   groupLabel: string;
   name: string;
@@ -343,15 +361,24 @@ export function syncTodayFromTemplate(): void {
 
 /* ----------------------------- session timer ----------------------------- */
 
-/** Every scheduled exercise for today, in day order. */
-export function sessionItems(): SessionItem[] {
+/**
+ * Every scheduled exercise of one session scope, in day order. Workout
+ * sessions never include stretch groups and stretch sessions never include
+ * workout blocks.
+ */
+export function sessionItems(scope: SessionScope): SessionItem[] {
   const log = bodyState.log;
   if (!log) return [];
   const entries = log.setEntries ?? {};
   const items: SessionItem[] = [];
 
-  for (const section of ROUTINE_SECTION_ORDER) {
+  for (const section of SCOPE_SECTIONS[scope]) {
     for (const block of sectionBlocksOf(log, section)) {
+      // A superset rests once, after every exercise in the round has run.
+      const blockRestSec =
+        block.kind === 'superset'
+          ? block.items.reduce((max, entry) => Math.max(max, entry.restSec ?? 0), 0)
+          : 0;
       for (const item of block.items) {
         const targetSets = Math.max(1, Math.round(item.sets || 1));
         const stored = entries[item.itemId]?.completedSets;
@@ -360,9 +387,14 @@ export function sessionItems(): SessionItem[] {
             ? targetSets
             : Math.min(targetSets, Math.max(0, stored ?? 0));
         const mode = itemMode(item);
+        const restSec = Math.max(0, Math.round(item.restSec ?? 0));
         items.push({
           itemId: item.itemId,
           blockId: block.blockId,
+          kind: block.kind,
+          blockItemIds: block.items.map((entry) => entry.itemId),
+          blockRestSec: block.kind === 'superset' ? Math.max(blockRestSec, restSec) : restSec,
+          scope,
           section,
           groupLabel: SECTION_LABELS[section],
           name: item.name,
@@ -371,7 +403,7 @@ export function sessionItems(): SessionItem[] {
           completedSets,
           reps: mode === 'reps' ? Math.max(1, Math.round(item.reps ?? 0)) : null,
           durationSec: mode === 'time' ? Math.max(1, Math.round(item.durationSec ?? 0)) : null,
-          restSec: Math.max(0, Math.round(item.restSec ?? 0)),
+          restSec,
           weightKg: typeof item.weightKg === 'number' ? item.weightKg : null
         });
       }
@@ -381,9 +413,9 @@ export function sessionItems(): SessionItem[] {
   return items;
 }
 
-/** First scheduled exercise that still has sets left (session default). */
-export function nextSessionItem(): SessionItem | null {
-  return sessionItems().find((item) => item.completedSets < item.targetSets) ?? null;
+/** First scheduled exercise of a scope that still has sets left. */
+export function nextSessionItem(scope: SessionScope): SessionItem | null {
+  return sessionItems(scope).find((item) => item.completedSets < item.targetSets) ?? null;
 }
 
 /** Logs exactly one completed set for an exercise; returns false when done. */

@@ -611,3 +611,59 @@ ship together.
 6. At/after 22:00 with stress or weight missing: grant notifications in **Settings → Night reminder**, keep the app open, and confirm the 10:00 PM notification; tapping it focuses the app. Turn the switch off and confirm no new notification next night.
 7. **Settings → Appearance**: switch System/Light/Dark; cards, borders, sliders, nav, and chat text stay legible, and the choice survives a reload with no flash.
 8. Airplane mode: repeat steps 1, 2, 4, 7 — everything except the notification is local.
+
+---
+
+## Module 2 — split workout/stretch sessions, superset rounds, voice set trigger (2026-12-12)
+
+**Scope:** user-requested upgrade between M7 and M8. Workout and daily stretch sessions are
+now fully separate, supersets run as one zero-rest round with independent per-exercise logs,
+and the full-screen overlay gains an optional hands-free Voice Start switch.
+
+### New files
+
+| File | Purpose |
+|---|---|
+| `src/lib/voice/speech.ts` | Web Speech feature detection, minimal typed recognizer, trigger phrase matching. |
+| `src/lib/state/voice.svelte.ts` | Persisted `Voice Start` preference, single recognizer lifecycle, restart and error messages. |
+
+### Modified files
+
+| File | Change |
+|---|---|
+| `src/lib/db/types.ts` | `SetLogEntry.exerciseId` and `actualReps` optional fields. |
+| `src/lib/set-progress.ts` | Per-set entries now store the catalog id and performed reps alongside duration and weight. |
+| `src/lib/state/body.svelte.ts` | `SessionScope`, scope-filtered `sessionItems` / `nextSessionItem`, block kind/order/rest data on session items. |
+| `src/lib/state/session.svelte.ts` | Overlay state carries the workout/stretches scope. |
+| `src/lib/components/SessionTimer.svelte` | Scope-aware title and selector, superset A→B zero-rest transitions, one rest per round, Voice Start switch and phrase actions. |
+| `src/screens/Body.svelte` | Separate Start Workout and Start Stretches cards with per-scope set counts; section play shortcuts pass the matching scope. |
+| `src/main.ts` | Loads the persisted Voice Start preference after mount. |
+
+### Data / schema
+
+- IndexedDB stays **v4**. No migration, no store or index change.
+- New settings key: `voiceStartEnabled` (boolean).
+- New optional set fields: `exerciseId`, `actualReps`.
+
+### Behavior notes
+
+- Workout sessions show only workout blocks; stretch sessions show Wake-up, Post-workout, and Bedtime blocks. They never share a selector or timer.
+- In a superset, finishing Exercise A selects Exercise B immediately with no rest. The single rest countdown starts after the round, then the next round begins with the block's first pending exercise.
+- Every set is still logged alone: item, exercise id, reps or measured duration, weight.
+- Voice Start is opt-in and persisted. Saying `start` / `go` starts a set, `next` / `done` finishes the working set or skips rest. Unsupported browsers show a disabled switch with an explanation.
+
+### Known limitations
+
+- Chrome's SpeechRecognition needs a network connection and microphone permission; it is optional and does not work offline.
+- Voice recognition language is fixed to `en-US` in the recognizer setup.
+- The superset round cursor is derived from completed set counts, so manually stepping a superset on Body can start a round from a different exercise than the session would.
+- Measured reps are assumed to equal the prescribed reps; there is no per-set rep correction UI yet.
+
+### Manual verification on Android (Chrome, installed PWA)
+
+1. Create one workout block and one Wake-up stretch. Tap **Start Workout**: the selector lists only the workout exercise. Exit and tap **Start Stretches**: only stretches appear.
+2. Build a 2-exercise superset with 2 sets each. Start the workout session, finish set 1 of Exercise A: Exercise B is selected immediately with no rest countdown. Finish B: one rest countdown starts, then the next round begins on A.
+3. Expand the block on Body: each exercise shows its own completed sets; export the JSON and confirm each `setLogs` entry has its own `itemId`, `exerciseId`, `actualReps` or `actualDurationSec`, and `weightKg`.
+4. In the overlay, turn **Voice Start** on and grant the microphone permission. Say "start", then "done"; confirm the set starts and finishes. During rest, say "next" and confirm the next set starts.
+5. Deny the microphone permission: the overlay shows the permission message and tap controls keep working. On a browser without the API, the switch is disabled and explains why.
+6. Airplane mode: the tap-based workout/stretch sessions, supersets, and logging still work; Voice Start reports that it needs a network connection.

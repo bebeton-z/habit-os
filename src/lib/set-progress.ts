@@ -67,10 +67,15 @@ function appendSetLog(
   actualDurationSec: number | null
 ): void {
   const mode = itemMode(item);
+  const reps = mode === 'reps' ? Math.max(1, Math.round(item.reps ?? 0)) : null;
   const entry: SetLogEntry = {
     setNumber,
     itemId: item.itemId,
-    reps: mode === 'reps' ? Math.max(1, Math.round(item.reps ?? 0)) : null,
+    exerciseId: item.exerciseId,
+    reps,
+    // The logging UI assumes the prescribed reps were completed, so the
+    // performed count is stored separately and never merged across items.
+    actualReps: reps,
     targetDurationSec: mode === 'time' ? Math.max(1, Math.round(item.durationSec ?? 0)) : null,
     actualDurationSec:
       actualDurationSec === null ? null : Math.max(1, Math.round(actualDurationSec)),

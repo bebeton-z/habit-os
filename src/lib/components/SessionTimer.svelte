@@ -1,17 +1,23 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { playChime } from '../feedback/audio';
+  import { playChime, playClick } from '../feedback/audio';
   import { pulse } from '../feedback/haptics';
   import {
     bodyState,
     completeSessionSet,
-    nextSessionItem,
     sessionItems,
-    undoSessionSet
+    undoSessionSet,
+    type SessionItem
   } from '../state/body.svelte';
   import { closeSession, sessionState } from '../state/session.svelte';
+  import {
+    setVoiceEnabled,
+    startVoiceListening,
+    stopVoiceListening,
+    voiceState
+  } from '../state/voice.svelte';
 
-  type Phase = 'ready' | 'exercise' | 'rest' | 'complete';
+  type Phase = 'ready' | 'exercise' | 'rest';
 
   let selectedId = $state<string | null>(null);
   let phase = $state<Phase>('ready');
@@ -24,7 +30,8 @@
   let elapsedBase = 0;
   let startedAt = 0;
 
-  const items = $derived(sessionItems());
+  const items = $derived(sessionItems(sessionState.scope));
+  const isStretchScope = $derived(sessionState.scope === 'stretches');
   const current = $derived(
     items.find((item) => item.itemId === selectedId) ??
       items.find((item) => item.completedSets < item.targetSets) ??
@@ -36,13 +43,26 @@
     current
       ? Math.min(
           current.targetSets,
-          current.completedSets + (phase === 'rest' || current.completedSets >= current.targetSets ? 0 : 1)
+          current.completedSets +
+            (phase === 'rest' || current.completedSets >= current.targetSets ? 0 : 1)
         )
       : 0
   );
 
-  const allDone = $derived(items.length > 0 && items.every((item) => item.completedSets >= item.targetSets));
-  const nextUp = $derived(nextSessionItem());
+  const allDone = $derived(
+    items.length > 0 && items.every((item) => item.completedSets >= item.targetSets)
+  );
+
+  /** First pending item after the current one, used by the rest screen. */
+  const nextQueued = $derived.by(() => {
+    if (!current) return null;
+    const blockItems = current.blockItemIds
+      .map((itemId) => items.find((entry) => entry.itemId === itemId))
+      .filter((entry): entry is SessionItem => entry !== undefined);
+    const pendingInBlock = blockItems.find((entry) => entry.completedSets < entry.targetSets);
+    if (pendingInBlock) return pendingInBlock;
+    return items.find((entry) => entry.completedSets < entry.targetSets) ?? null;
+  });
 
   function clearTimer(): void {
     if (interval) {
@@ -90,11 +110,66 @@
     interval = setInterval(tick, 200);
   }
 
-  /** Logs the just-finished set and starts the rest countdown. */
+  function beginSet(item: SessionItem): void {
+    if (item.completedSets >= item.targetSets) return;
+    if (item.mode === 'time') startCountdown(item.durationSec ?? 30, 'exercise');
+    else startCountUp();
+  }
+
+  function startExercise(): void {
+    if (current) beginSet(current);
+  }
+
+  /**
+   * Next exercise in the same superset round. Returns `null` when the round
+   * ended, which is when the single rest countdown starts.
+   */
+  function nextSupersetItem(finished: SessionItem): SessionItem | null {
+    if (finished.kind !== 'superset' || finished.blockItemIds.length < 2) return null;
+    const fresh = sessionItems(sessionState.scope);
+    const blockItems = finished.blockItemIds
+      .map((itemId) => fresh.find((entry) => entry.itemId === itemId))
+      .filter((entry): entry is SessionItem => entry !== undefined);
+    const index = blockItems.findIndex((entry) => entry.itemId === finished.itemId);
+    const justCompleted = blockItems[index];
+    if (!justCompleted) return null;
+
+    for (let cursor = index + 1; cursor < blockItems.length; cursor += 1) {
+      const candidate = blockItems[cursor];
+      if (!candidate) continue;
+      if (
+        candidate.completedSets < candidate.targetSets &&
+        candidate.completedSets < justCompleted.completedSets
+      ) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
+  /** After rest: next superset round, next set, or the next exercise. */
+  function advanceAfterRest(): void {
+    if (!current) return;
+    const fresh = sessionItems(sessionState.scope);
+    const blockItems = current.blockItemIds
+      .map((itemId) => fresh.find((entry) => entry.itemId === itemId))
+      .filter((entry): entry is SessionItem => entry !== undefined);
+    const pending =
+      blockItems.find((entry) => entry.completedSets < entry.targetSets) ??
+      fresh.find((entry) => entry.completedSets < entry.targetSets) ??
+      null;
+    if (!pending) {
+      phase = 'ready';
+      return;
+    }
+    selectedId = pending.itemId;
+    beginSet(pending);
+  }
+
+  /** Logs the just-finished set, then continues the superset or starts rest. */
   function finishSet(actualDurationSec: number | null): void {
     if (!current) return;
     const item = current;
-    const restSec = item.restSec;
 
     playChime();
     pulse([18, 40, 18]);
@@ -111,6 +186,15 @@
       return;
     }
 
+    // Superset: go straight into the next exercise with zero rest.
+    const nextInRound = nextSupersetItem(item);
+    if (nextInRound) {
+      selectedId = nextInRound.itemId;
+      phase = 'ready';
+      return;
+    }
+
+    const restSec = item.blockRestSec;
     if (restSec > 0) startCountdown(restSec, 'rest');
     else phase = 'ready';
   }
@@ -130,9 +214,7 @@
       clearTimer();
       running = false;
       remaining = 0;
-      // Auto-start the next set after rest, unless the exercise is done.
-      if (current.completedSets < current.targetSets) startExercise();
-      else phase = 'ready';
+      advanceAfterRest();
     }
   }
 
@@ -166,13 +248,6 @@
     }
   }
 
-  function startExercise(): void {
-    if (!current) return;
-    if (current.completedSets >= current.targetSets) return;
-    if (current.mode === 'time') startCountdown(current.durationSec ?? 30, 'exercise');
-    else startCountUp();
-  }
-
   function completeRepSet(): void {
     if (phase !== 'exercise' || !current || current.mode !== 'reps') return;
     finishSet(Math.max(1, Math.round(elapsed)));
@@ -192,6 +267,7 @@
   }
 
   function exit(): void {
+    stopVoiceListening();
     resetTimer();
     closeSession();
   }
@@ -201,7 +277,33 @@
     clearTimer();
     running = false;
     remaining = 0;
-    phase = 'ready';
+    advanceAfterRest();
+  }
+
+  /** One hands-free action for every trigger phrase. */
+  function voiceAction(): void {
+    if (!sessionState.open || !current) return;
+    if (phase === 'exercise') {
+      if (current.mode === 'time') {
+        const planned = current.durationSec ?? 30;
+        finishSet(Math.max(1, Math.round(planned - remaining)));
+      } else {
+        completeRepSet();
+      }
+      return;
+    }
+    if (phase === 'rest') {
+      skipRest();
+      return;
+    }
+    startExercise();
+  }
+
+  function toggleVoice(): void {
+    if (!voiceState.supported) return;
+    playClick();
+    pulse();
+    void setVoiceEnabled(!voiceState.enabled);
   }
 
   $effect(() => {
@@ -222,6 +324,14 @@
       document.body.style.overflow = previous;
     };
   });
+
+  // Listening runs only while the overlay is open and the toggle is on.
+  $effect(() => {
+    const active = sessionState.open && voiceState.enabled && voiceState.supported;
+    if (active) startVoiceListening(voiceAction);
+    else stopVoiceListening();
+    return () => stopVoiceListening();
+  });
 </script>
 
 {#if sessionState.open}
@@ -229,13 +339,17 @@
     class="fixed inset-0 z-[80] flex flex-col bg-surface-0 pt-[calc(1rem+env(safe-area-inset-top))]"
     role="dialog"
     aria-modal="true"
-    aria-label="Workout session"
+    aria-label={isStretchScope ? 'Stretch session' : 'Workout session'}
   >
     <header class="flex items-center justify-between gap-3 px-5">
       <div class="min-w-0">
-        <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">Session</p>
+        <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">
+          {isStretchScope ? 'Stretches session' : 'Workout session'}
+        </p>
         <p class="mt-0.5 truncate text-[11px] text-slate-500">
-          {allDone ? 'Every scheduled exercise is complete' : `${items.length} exercises scheduled today`}
+          {allDone
+            ? 'Every scheduled exercise is complete'
+            : `${items.length} ${isStretchScope ? 'stretches' : 'exercises'} scheduled today`}
         </p>
       </div>
       <button
@@ -251,9 +365,15 @@
 
     {#if bodyState.log === null || items.length === 0}
       <div class="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
-        <p class="text-sm font-medium text-slate-200">No exercises scheduled for today</p>
+        <p class="text-sm font-medium text-slate-200">
+          {isStretchScope ? 'No stretches scheduled for today' : 'No workout exercises scheduled for today'}
+        </p>
         <p class="text-xs leading-5 text-slate-500">
-          Add a workout or stretch on the Body screen, then start the session again.
+          {#if isStretchScope}
+            Add Wake-up, Post-workout, or Bedtime stretches on the Body screen, then start again.
+          {:else}
+            Add workout exercises on the Body screen, then start the workout again.
+          {/if}
         </p>
         <button
           type="button"
@@ -267,12 +387,12 @@
       <div class="mt-4 px-5">
         <label class="block">
           <span class="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">
-            Exercise
+            {isStretchScope ? 'Stretch' : 'Exercise'}
           </span>
           <select
             class="mt-1.5 h-12 w-full rounded-xl border border-white/10 bg-surface-2 px-3 text-sm font-medium text-slate-100 outline-none focus:border-accent/60"
             value={current.itemId}
-            aria-label="Choose exercise"
+            aria-label={isStretchScope ? 'Choose stretch' : 'Choose exercise'}
             onchange={(event) => selectItem(event.currentTarget.value)}
           >
             {#each items as item (item.itemId)}
@@ -282,11 +402,51 @@
             {/each}
           </select>
         </label>
+
+        <div
+          class="mt-2 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-surface-2 px-3 py-2"
+        >
+          <div class="min-w-0">
+            <p class="flex items-center gap-1.5 text-xs font-medium text-slate-200">
+              Voice Start
+              {#if voiceState.enabled && voiceState.listening}
+                <span class="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true"></span>
+              {/if}
+            </p>
+            <p class="mt-0.5 text-[11px] leading-4 text-slate-500">
+              {#if !voiceState.supported}
+                Voice Start is not supported in this browser.
+              {:else if voiceState.error}
+                {voiceState.error}
+              {:else if voiceState.enabled}
+                Listening for "start", "go", "next", or "done".
+              {:else}
+                Optional hands-free trigger for sets and rest.
+              {/if}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={voiceState.enabled}
+            aria-label="Voice Start"
+            disabled={!voiceState.supported}
+            title={voiceState.supported
+              ? 'Start and finish sets by voice'
+              : 'Voice Start is not supported in this browser'}
+            class="min-h-11 min-w-16 shrink-0 rounded-xl border px-3 text-xs font-semibold transition-transform active:scale-95 disabled:opacity-40 {voiceState.enabled
+              ? 'border-accent/40 bg-accent/15 text-emerald-200'
+              : 'border-white/10 bg-surface-1 text-slate-300'}"
+            onclick={toggleVoice}
+          >
+            {voiceState.enabled ? 'On' : 'Off'}
+          </button>
+        </div>
       </div>
 
       <div class="flex flex-1 flex-col items-center justify-center px-6 text-center">
         <p class="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
-          {current.groupLabel}
+          {current.groupLabel}{#if current.kind === 'superset'} · Superset{/if}
         </p>
         <h1 class="mt-2 text-2xl font-semibold tracking-tight text-slate-50">{current.name}</h1>
         <p class="mt-1 text-sm tabular-nums text-slate-400">
@@ -298,11 +458,11 @@
           <p class="mt-2 text-6xl font-semibold tabular-nums leading-none text-sky-200">
             {formatTime(remaining)}
           </p>
-          {#if nextUp}
+          {#if nextQueued}
             <p class="mt-3 max-w-[16rem] truncate text-xs text-slate-500">
-              {nextUp.itemId === current.itemId
+              {nextQueued.itemId === current.itemId
                 ? `Next: set ${Math.min(current.targetSets, current.completedSets + 1)} of ${current.targetSets}`
-                : `Next: ${nextUp.name}`}
+                : `Next: ${nextQueued.name}`}
             </p>
           {/if}
         {:else if phase === 'exercise'}
@@ -390,11 +550,11 @@
           <button
             type="button"
             class="flex min-h-16 w-full items-center justify-center gap-2 rounded-2xl border border-white/10 bg-surface-2 text-base font-semibold text-slate-200 transition-transform active:scale-[0.98]"
-            onclick={() => nextUp && selectItem(nextUp.itemId)}
-            disabled={!nextUp}
+            onclick={() => nextQueued && selectItem(nextQueued.itemId)}
+            disabled={!nextQueued}
           >
             <Icon name="play" size={20} />
-            {nextUp ? `Next: ${nextUp.name}` : 'Everything done'}
+            {nextQueued ? `Next: ${nextQueued.name}` : 'Everything done'}
           </button>
         {/if}
 
